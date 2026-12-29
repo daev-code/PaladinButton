@@ -113,7 +113,7 @@ function makeGame(set){
   if(!g.possible(n)){g.log.push({t:g.now,n,ok:false});return false}
   if(CD[n])g.cd[n]=g.now+CD[n];
   if(n!=="Judgement")g.gcd=g.now+1.5;
-  if(isSeal(n)){g.seal=n;g.sealEnd=g.now+30;g.shown=n;g.shownEnd=g.sealEnd}
+  if(isSeal(n)){g.since??=g.now;g.seal=n;g.sealEnd=g.now+30;g.shown=n;g.shownEnd=g.sealEnd}
   if(n==="Judgement"){g.seal=null;g.shown=false}
   // the game moves the sequence on for a cast from any key
   if(g.used&&g.due()===n)g.pos=(g.pos+1)%line().length;
