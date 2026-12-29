@@ -8,13 +8,11 @@ if select(2, UnitClass("player")) ~= "PALADIN" then return end
 local options
 local function say(text) DEFAULT_CHAT_FRAME:AddMessage("|cff9aa7b5Paladin Button:|r " .. text) end
 
-local SEALS = { R = "Seal of Righteousness", W = "Seal of Wisdom", L = "Seal of Light" }
+local SEALS = { R = "Seal of Righteousness", W = "Seal of Wisdom", L = "Seal of Light", C = "Seal of the Crusader", J = "Seal of Justice", M = "Seal of Command" }
 local ACTIONS = {
 	{ "CLICK PaladinButtonMain:LeftButton", "Attack", "Keep pressing it." },
-	{ "CLICK PaladinButtonSeal:LeftButton", "Switch seal", "Righteousness or Wisdom. Hold Shift for Light. Press twice to put the same seal up again." },
-	{ "CLICK PaladinButtonSeal:Light", "Seal of Light", "Only needed if Shift plus the seal key is used for something else." },
-	{ "CLICK PaladinButtonConsecrate:LeftButton", "Consecration on / off", "Casts it now, and the attack key keeps it going. After attacking, press again to stop. It also stops when the fight ends." },
-	{ "CLICK PaladinButtonRole:LeftButton", "Main tank / off-tank", "Off-tank leaves out Holy Shield. You can also click the Holy Shield icon under the button. Both work in combat." },
+	{ "CLICK PaladinButtonConsecrate:LeftButton", "Consecration on / off", "Whether the attack key also casts Consecration. You can also click its icon." },
+	{ "CLICK PaladinButtonRole:LeftButton", "Holy Shield on / off", "Whether the attack key also casts Holy Shield. Off is for off-tanking. You can also click its icon." },
 }
 BINDING_HEADER_PALADINBUTTON = "Paladin Button"
 for _, action in ipairs(ACTIONS) do _G["BINDING_NAME_" .. action[1]] = action[2] end
@@ -35,18 +33,16 @@ local main, seal = secureButton("PaladinButtonMain"), secureButton("PaladinButto
 local consecrate, role = secureButton("PaladinButtonConsecrate"), secureButton("PaladinButtonRole")
 
 -- Which spell each press tries. J: seal and Judgement, H: Holy Strike, S: Holy Shield, C: Consecration.
--- With Wisdom and Light J is the seal and three Holy Strikes, so it holds H already.
+-- With the other seals J is the seal and three Holy Strikes, so it holds H already.
 main:SetAttribute("mode", "R")
 main:SetAttribute("variant", 1)
 -- "lead": this many presses try only the seal, so it comes first in a fight and after a switch.
 local LEAD = 8
 main:SetAttribute("lead", LEAD)
-main:SetAttribute("order-R", "JHSH")
-main:SetAttribute("order-W", "JS")
-main:SetAttribute("order-L", "JS")
-main:SetAttribute("with-R", "CJCHCS")
-main:SetAttribute("with-W", "CJCS")
-main:SetAttribute("with-L", "CJCS")
+for mode in pairs(SEALS) do
+	main:SetAttribute("order-" .. mode, mode == "R" and "JHSH" or "JS")
+	main:SetAttribute("with-" .. mode, mode == "R" and "CJCHCS" or "CJCS")
+end
 main:SetAttribute("head", "/targetenemy [noharm][dead]\n/startattack [harm,nodead]\n")
 
 -- "variant" is a number in the sequence's reset part. The game remembers the place in a sequence by
@@ -55,7 +51,6 @@ SecureHandlerWrapScript(main, "OnClick", main, [[
 	if button == "RightButton" or self:GetAttribute("setup") then return false end
 	local mode = self:GetAttribute("mode")
 	local list = self:GetAttribute((self:GetAttribute("consecrate") and "with-" or "order-") .. mode)
-	self:SetAttribute("pressed", true)
 	if self:GetAttribute("offtank") then list = gsub(list, "S", "") end
 	local step = (self:GetAttribute("step") or 0) + 1
 	if step > strlen(list) then step = 1 end
@@ -76,28 +71,33 @@ SecureHandlerWrapScript(main, "OnClick", main, [[
 	self:SetAttribute("macrotext", self:GetAttribute("head") .. macro)
 ]])
 
--- After a switch the sequence starts at the seal.
+-- Your own keys for the seals and Judgement click this button (see findKeys), with the seal's letter or
+-- "Judge" as the mouse button. It casts what the key always cast and tells the attack key about it.
+-- A seal's first press is the start of the new sequence, so the attack key goes on after the seal. Until
+-- the attack key is used, more presses are plain casts; the game moves the sequence on for those too.
 SecureHandlerWrapScript(seal, "OnClick", main, [[
-	local mode = "R"
-	if button == "Light" or IsShiftKeyDown() then mode = "L"
-	elseif owner:GetAttribute("mode") == "R" then mode = "W" end
-	owner:SetAttribute("mode", mode)
-	if owner:GetAttribute("used") then
+	local mode = button
+	if button == "Judge" then
+		mode = owner:GetAttribute("mode")
+		self:SetAttribute("macrotext", "/cast Judgement")
+		if mode == "R" then return end
+	end
+	local line = owner:GetAttribute("seal-" .. mode)
+	if not line then return false end
+	local fresh = owner:GetAttribute("used") or owner:GetAttribute("mode") ~= mode
+	if fresh then
 		owner:SetAttribute("variant", owner:GetAttribute("variant") + 1)
 		owner:SetAttribute("used", nil)
 	end
+	owner:SetAttribute("mode", mode)
 	owner:SetAttribute("step", 0)
-	owner:SetAttribute("lead", 8)
-]])
-
--- It only changes after the attack key was used, so pressing it several times to get the spell off
--- doesn't switch it back and forth.
-SecureHandlerWrapScript(consecrate, "OnClick", main, [[
-	if owner:GetAttribute("pressed") or not owner:GetAttribute("consecrate") then
-		owner:SetAttribute("consecrate", not owner:GetAttribute("consecrate"))
+	owner:SetAttribute("lead", 10)
+	if button ~= "Judge" then
+		self:SetAttribute("macrotext", fresh and gsub(line, "#", tostring(9000 + owner:GetAttribute("variant"))) or owner:GetAttribute("plain-" .. mode))
 	end
-	owner:SetAttribute("pressed", nil)
-	self:SetAttribute("macrotext", owner:GetAttribute("consecrate") and owner:GetAttribute("cast-C") or "")
+]])
+SecureHandlerWrapScript(consecrate, "OnClick", main, [[
+	owner:SetAttribute("consecrate", not owner:GetAttribute("consecrate"))
 ]])
 SecureHandlerWrapScript(role, "OnClick", main, [[
 	owner:SetAttribute("offtank", not owner:GetAttribute("offtank"))
@@ -121,9 +121,71 @@ local function writeMacros()
 	main:SetAttribute("cast-C", "/cast Consecration")
 	main:SetAttribute("seal-R", "/castsequence reset=combat/# " .. ranked(SEALS.R) .. ", " .. judgement)
 	-- Holy Strike's cooldown is the clock that puts the seal up again before it runs out.
-	for _, mode in ipairs({ "W", "L" }) do
-		main:SetAttribute("seal-" .. mode, "/castsequence reset=combat/# " .. table.concat({ ranked(SEALS[mode]), strike, strike, strike }, ", "))
+	for mode, name in pairs(SEALS) do
+		main:SetAttribute("plain-" .. mode, "/cast " .. name)
+		if mode ~= "R" then
+			main:SetAttribute("seal-" .. mode, "/castsequence reset=combat/# " .. table.concat({ ranked(name), strike, strike, strike }, ", "))
+		end
 	end
+end
+
+--------------------------------------------------------------------------------
+-- Your own keys for the seals and Judgement
+--------------------------------------------------------------------------------
+
+-- first action slot and key command of each bar
+local BARS = { { 1, "ACTIONBUTTON" }, { 61, "MULTIACTIONBAR1BUTTON" }, { 49, "MULTIACTIONBAR2BUTTON" }, { 25, "MULTIACTIONBAR3BUTTON" },
+	{ 37, "MULTIACTIONBAR4BUTTON" }, { 145, "MULTIACTIONBAR5BUTTON" }, { 157, "MULTIACTIONBAR6BUTTON" }, { 169, "MULTIACTIONBAR7BUTTON" } }
+local clickFor = { Judgement = "Judge" }
+for mode, name in pairs(SEALS) do clickFor[name] = mode end
+
+-- calls what(spell name, key command) for every spell on the bars
+local function eachBarSpell(what)
+	for _, bar in ipairs(BARS) do
+		for i = 1, 12 do
+			local kind, id = GetActionInfo(bar[1] + i - 1)
+			local name = kind == "spell" and id and C_Spell.GetSpellName(id)
+			if name then what(name, bar[2] .. i) end
+		end
+	end
+end
+
+local overrides = CreateFrame("Frame")
+local foundKeys, applied, waiting = {}, nil, nil
+local showKeys -- set by the settings window
+
+-- The keys stay yours: they're only redirected while the addon is on.
+local function findKeys()
+	if InCombatLockdown() then return end -- again after the fight
+	local keys, list = {}, {}
+	local function add(name, command)
+		local click = clickFor[name]
+		if not click then return end
+		for _, key in ipairs({ GetBindingKey(command) }) do
+			if not keys[key] then
+				keys[key] = click
+				list[#list + 1] = { key, name }
+			end
+		end
+	end
+	eachBarSpell(add)
+	for name in pairs(clickFor) do add(name, "SPELL " .. name) end
+	table.sort(list, function(a, b) return a[2] .. a[1] < b[2] .. b[1] end)
+	local now = ""
+	for _, entry in ipairs(list) do now = now .. entry[1] .. "=" .. entry[2] .. ";" end
+	if now == applied then return end -- setting them reports a change of keys as well
+	applied, foundKeys = now, list
+	ClearOverrideBindings(overrides)
+	for key, click in pairs(keys) do SetOverrideBindingClick(overrides, true, key, "PaladinButtonSeal", click) end
+	if showKeys then showKeys() end
+end
+local function findKeysSoon()
+	if waiting then return end
+	waiting = true
+	C_Timer.After(.3, function()
+		waiting = nil
+		findKeys()
+	end)
 end
 
 --------------------------------------------------------------------------------
@@ -133,7 +195,7 @@ end
 
 local SIZE, SMALL = 44, 21
 local SEAL_TIME, IDLE_ALPHA = 30, .35
-local COLORS = { R = { .86, .68, .34 }, W = { .38, .56, .84 }, L = { .80, .80, .62 } }
+local COLORS = { R = { .86, .68, .34 }, W = { .38, .56, .84 }, L = { .80, .80, .62 }, C = { .78, .45, .32 }, J = { .62, .54, .76 }, M = { .80, .52, .30 } }
 local MISSING, NEUTRAL = { .60, .27, .24 }, { .28, .28, .28 }
 local SCALES = { small = .85, large = 1.25 }
 
@@ -289,6 +351,7 @@ local lowHealth, enoughHealth = curve(0, 1, .5, 0), curve(0, 0, .85, 1)
 
 -- mode: { icon on the mana side, when, icon on the health side, when }
 local HINTS = { R = { "W", lowMana, "L", lowHealth }, W = { "R", enoughMana, "L", lowHealth }, L = { "W", lowMana, "R", enoughHealth } }
+for mode in pairs(SEALS) do HINTS[mode] = HINTS[mode] or HINTS.R end
 local MANA = Enum.PowerType.Mana
 
 local function setHint(h, alpha)
@@ -314,11 +377,10 @@ for mode, name in pairs(SEALS) do modeOf[name] = mode end
 local function secret(value) return issecretvalue and issecretvalue(value) end
 
 -- Outside combat the buff itself can be read, which also gives its real length.
-local ALL_SEALS = { SEALS.R, SEALS.W, SEALS.L, "Seal of the Crusader", "Seal of Justice", "Seal of Command" }
 local function readSeal()
 	if InCombatLockdown() then return end
 	active = false
-	for _, name in ipairs(ALL_SEALS) do
+	for _, name in pairs(SEALS) do
 		local ok, aura = pcall(C_UnitAuras.GetAuraDataBySpellName, "player", name, "HELPFUL")
 		if ok and not secret(aura) and type(aura) == "table" then
 			local ends, length = aura.expirationTime, aura.duration
@@ -340,6 +402,11 @@ local function noteCast(spellID)
 	if name:find("^Seal of ") then
 		active = { name = name, ends = GetTime() + sealTime }
 		flashes[mainFlash] = .55
+		-- a seal clicked on the bar counts too, outside combat
+		if modeOf[name] and not InCombatLockdown() and main:GetAttribute("mode") ~= modeOf[name] then
+			main:SetAttribute("variant", main:GetAttribute("variant") + 1)
+			main:SetAttribute("mode", modeOf[name])
+		end
 	elseif name == "Judgement" then
 		active = false
 	end
@@ -523,15 +590,15 @@ end
 --------------------------------------------------------------------------------
 
 local window, listening
+local moveKeys
 local rows = {}
 
-local HELP = "Keep pressing the attack key. Each press tries one spell: seal or Judgement, Holy Strike, Holy Shield. After a Judgement it puts the seal up again.\n\n"
-	.. "As off-tank it leaves out Holy Shield, and the button says OT.\n\n"
-	.. "With Wisdom or Light it doesn't judge, so the seal stays up.\n\n"
-	.. "The big icon is the seal you chose, and the bar under it is the time left on your seal. A grey icon with a dull red edge means no seal is up. The row below shows the cooldowns, and a spell lights up when it's cast. The bright frame is what your next press tries; on the big icon that means the seal. It's dim while that spell isn't ready. The dark sweep over the big icon is the global cooldown.\n\n"
-	.. "A small icon on the left means your mana suggests another seal (Wisdom under 25%, back at 40%). One on the right is about your health (Light under 50%, back at 85%).\n\n"
-	.. "The attack key itself can't see your seal. If it ran out and nothing gets judged, press the seal key twice.\n\n"
-	.. "Consecration also hits enemies under crowd control: only turn it on when none are near. Its icon is lit while it's on.\n\n"
+local HELP = "Keep pressing the attack key. Each press tries one spell: seal or Judgement, Holy Strike, Holy Shield, and Consecration if it's on.\n\n"
+	.. "Your own seal keys work as before, and the attack key then keeps that seal up. It only judges Righteousness by itself. Judge the others with your Judgement key; the attack key puts the seal up again. In a fight this needs the keys, not a click on the bar.\n\n"
+	.. "The big icon is your seal, and the bar under it is the time left. A grey icon with a dull red edge means no seal is up: press its key again. OT means Holy Shield is off.\n\n"
+	.. "The bright frame is what the next press tries; on the big icon that means the seal. It's dim while that spell isn't ready. The dark sweep is the global cooldown.\n\n"
+	.. "A small icon on the left suggests another seal because of your mana (Wisdom under 25%, back at 40%), one on the right because of your health (Light under 50%, back at 85%).\n\n"
+	.. "Consecration breaks crowd control. Its icon is lit while it's on, and it stays on until you turn it off.\n\n"
 	.. "While this window is open the button doesn't cast, and you can drag it."
 
 local function tooltip(frame, text)
@@ -585,10 +652,6 @@ local function keyPressed(_, key)
 	for _, old in ipairs({ GetBindingKey(action[1]) }) do SetBinding(old, nil) end
 	if setKey(key, action[1]) then
 		say(GetBindingText(key) .. ": " .. action[2] .. "." .. (before ~= "" and before ~= action[1] and " It was used for: " .. (GetBindingName(before) or before) .. "." or ""))
-		local shifted = GetBindingAction("SHIFT-" .. key)
-		if listening == 2 and shifted ~= "" then -- the seal key, followed by the one for Light
-			say("Shift with that key is used for " .. (GetBindingName(shifted) or shifted) .. ", so set a key for \"" .. ACTIONS[listening + 1][2] .. "\" too.")
-		end
 	else
 		setKey(key, before ~= "" and before or nil)
 		say("The game didn't accept " .. GetBindingText(key) .. ".")
@@ -609,7 +672,7 @@ end
 local function createWindow()
 	window = CreateFrame("Frame", "PaladinButtonFrame", UIParent, "BackdropTemplate")
 	window:Hide()
-	window:SetSize(400, 606)
+	window:SetSize(400, 600)
 	window:SetPoint("CENTER", 0, 60)
 	window:SetFrameStrata("DIALOG")
 	window:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
@@ -649,6 +712,17 @@ local function createWindow()
 		rows[i] = b
 	end
 
+	local seals = window:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+	seals:SetPoint("TOPLEFT", 12, -124)
+	seals:SetWidth(376)
+	seals:SetJustifyH("LEFT")
+	showKeys = function()
+		local parts = {}
+		for _, entry in ipairs(foundKeys) do parts[#parts + 1] = GetBindingText(entry[1]) .. " " .. entry[2]:gsub("^Seal of t?h?e? ?", "") end
+		seals:SetText(#parts > 0 and "Your keys: " .. table.concat(parts, ", ") or "No keys found for your seals. Put the seals on an action bar button that has a key.")
+	end
+	showKeys()
+
 	local function option(x, y, name, on, off, tip, after)
 		local b
 		b = button(window, 122, "", function()
@@ -661,13 +735,13 @@ local function createWindow()
 		b:SetPoint("TOPLEFT", x, y)
 		tooltip(b, tip)
 	end
-	option(12, -178, "hidden", "Hide button", "Show button", "Hides the button on the screen. The keys keep working.", updateShown)
-	option(139, -178, "noHints", "Hide hints", "Show hints", "The small icons that suggest another seal because of your mana or health.", updateHints)
-	option(266, -178, "noTooltips", "Hide tooltips", "Show tooltips", "Explanations like this one.", function() GameTooltip:Hide() end)
+	option(12, -152, "hidden", "Hide button", "Show button", "Hides the button on the screen. The keys keep working.", updateShown)
+	option(139, -152, "noHints", "Hide hints", "Show hints", "The small icons that suggest another seal because of your mana or health.", updateHints)
+	option(266, -152, "noTooltips", "Hide tooltips", "Show tooltips", "Explanations like this one.", function() GameTooltip:Hide() end)
 
-	option(12, -204, "noRow", "Hide cooldowns", "Show cooldowns", "The row with the button's spells and their cooldowns.", updateShown)
-	option(139, -204, "noFade", "Don't fade", "Fade when idle", "Outside combat and without a target the button fades into the background.", function() end)
-	option(12, -230, "fizzle", "Show cast errors", "Hide cast errors", "The \"not ready yet\" text after pressing the attack key, and the whoosh of a holy spell that fails. The whoosh is muted for everyone near you too.", updateSound)
+	option(12, -178, "noRow", "Hide cooldowns", "Show cooldowns", "The row with the button's spells and their cooldowns.", updateShown)
+	option(139, -178, "noFade", "Don't fade", "Fade when idle", "Outside combat and without a target the button fades into the background.", function() end)
+	option(12, -204, "fizzle", "Show cast errors", "Hide cast errors", "The \"not ready yet\" text after pressing the attack key, and the whoosh of a holy spell that fails. The whoosh is muted for everyone near you too.", updateSound)
 	local size
 	local NEXT, LABEL = { small = false, large = "small" }, { small = "Size: small", large = "Size: large" }
 	size = button(window, 122, LABEL[options.size] or "Size: normal", function()
@@ -676,10 +750,10 @@ local function createWindow()
 		size:SetText(LABEL[options.size] or "Size: normal")
 		updateShown()
 	end)
-	size:SetPoint("TOPLEFT", 266, -204)
+	size:SetPoint("TOPLEFT", 266, -178)
 
 	local help = window:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	help:SetPoint("TOPLEFT", 12, -266)
+	help:SetPoint("TOPLEFT", 12, -240)
 	help:SetWidth(376)
 	help:SetJustifyH("LEFT")
 	help:SetText(HELP)
@@ -721,6 +795,38 @@ end)
 
 --------------------------------------------------------------------------------
 
+-- Once: the keys of 1.0 to 1.5 make way for the agreed ones, and Crusader Strike gets Ctrl+E back.
+local OLD_KEYS = { "CTRL-E", "CTRL-Q", "CTRL-SHIFT-Q", "ALT-CTRL-Q" }
+function moveKeys()
+	if options.keysMoved then return end
+	if InCombatLockdown() then return C_Timer.After(5, moveKeys) end
+	local freed = {}
+	for _, key in ipairs(OLD_KEYS) do
+		if GetBindingAction(key):find("^CLICK PaladinButton") then
+			SetBinding(key, nil)
+			freed[key] = true
+		end
+	end
+	local failed = {}
+	local function give(key, command, label)
+		local before = GetBindingAction(key)
+		if before == command then return end
+		if before ~= "" then failed[#failed + 1] = label .. " (" .. key .. " is used for " .. (GetBindingName(before) or before) .. ")"
+		elseif not setKey(key, command) then failed[#failed + 1] = label end
+	end
+	if freed["CTRL-E"] then
+		local strike
+		eachBarSpell(function(name, command) if name == "Crusader Strike" then strike = strike or command end end)
+		if strike then give("CTRL-E", strike, "Crusader Strike") else failed[#failed + 1] = "Crusader Strike (not on your bars)" end
+	end
+	give("ALT-SHIFT-Q", ACTIONS[2][1], ACTIONS[2][2])
+	give("ALT-SHIFT-E", ACTIONS[3][1], ACTIONS[3][2])
+	SaveBindings(GetCurrentBindingSet())
+	options.keysMoved = true
+	refresh()
+	say("Alt+Shift+Q: Consecration on / off. Alt+Shift+E: Holy Shield on / off." .. (#failed > 0 and " Not set: " .. table.concat(failed, ", ") .. "." or ""))
+end
+
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:SetScript("OnEvent", function(self, event, name, _, spellID)
@@ -735,12 +841,20 @@ events:SetScript("OnEvent", function(self, event, name, _, spellID)
 		end
 		updateSound()
 		main:SetAttribute("offtank", options.offtank or false)
-		tooltip(role, "Holy Shield: click to switch between main tank and off-tank. Off-tank leaves it out.")
-		tooltip(consecrate, "Consecration: click to turn it on or off for the attack key. It turns off when the fight ends.")
+		main:SetAttribute("consecrate", options.consecrate or false)
+		if SEALS[options.mode or ""] then main:SetAttribute("mode", options.mode) end
+		tooltip(role, "Holy Shield: click to turn it on or off for the attack key. Off is for off-tanking.")
+		tooltip(consecrate, "Consecration: click to turn it on or off for the attack key.")
 		tooltip(main, "Paladin Button: the seal you chose. Right-click for settings and help.")
 		main:HookScript("OnAttributeChanged", function(_, attribute)
-			if attribute == "mode" then updateIcons() end
-			if attribute == "consecrate" then updateRow() end
+			if attribute == "mode" then
+				options.mode = main:GetAttribute("mode")
+				updateIcons()
+			end
+			if attribute == "consecrate" then
+				options.consecrate = main:GetAttribute("consecrate") or nil
+				updateRow()
+			end
 			if attribute == "offtank" then
 				options.offtank = main:GetAttribute("offtank") or nil
 				updateRow()
@@ -748,7 +862,7 @@ events:SetScript("OnEvent", function(self, event, name, _, spellID)
 		end)
 		view:SetScript("OnUpdate", animate)
 		for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
-			"SPELL_UPDATE_COOLDOWN", "PLAYER_DEAD", "UPDATE_BINDINGS" }) do self:RegisterEvent(e) end
+			"SPELL_UPDATE_COOLDOWN", "PLAYER_DEAD", "UPDATE_BINDINGS", "ACTIONBAR_SLOT_CHANGED" }) do self:RegisterEvent(e) end
 		self:RegisterUnitEvent("UNIT_POWER_UPDATE", "player")
 		self:RegisterUnitEvent("UNIT_HEALTH", "player")
 		self:RegisterUnitEvent("UNIT_AURA", "player")
@@ -763,20 +877,22 @@ events:SetScript("OnEvent", function(self, event, name, _, spellID)
 		readSeal()
 	elseif event == "PLAYER_DEAD" then
 		active = false
-	elseif event == "UPDATE_BINDINGS" then
+	elseif event == "UPDATE_BINDINGS" or event == "ACTIONBAR_SLOT_CHANGED" then
 		updateIcons()
+		findKeysSoon()
 	elseif event == "PLAYER_REGEN_DISABLED" then
 		-- this comes just before the fight locks the buttons
 		if window then window:Hide() end
 		main:SetAttribute("setup", nil)
 		main:SetAttribute("lead", LEAD)
 	else
-		if event == "PLAYER_REGEN_ENABLED" then main:SetAttribute("consecrate", nil) end
 		writeMacros()
 		readSeal()
 		updateIcons()
 		updateCooldowns()
 		updateShown()
+		if event == "PLAYER_ENTERING_WORLD" then C_Timer.After(2, moveKeys) end
+		findKeysSoon()
 	end
 end)
 
