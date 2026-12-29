@@ -10,10 +10,10 @@ local function say(text) DEFAULT_CHAT_FRAME:AddMessage("|cff9aa7b5Paladin Button
 
 local SEALS = { R = "Seal of Righteousness", W = "Seal of Wisdom", L = "Seal of Light" }
 local ACTIONS = {
-	{ "CLICK PaladinButtonMain:LeftButton", "Attack", "Hold Shift to add Consecration." },
-	{ "CLICK PaladinButtonMain:Consecrate", "Attack with Consecration", "Only needed if Shift plus the attack key is used for something else." },
+	{ "CLICK PaladinButtonMain:LeftButton", "Attack", "Keep pressing it." },
 	{ "CLICK PaladinButtonSeal:LeftButton", "Switch seal", "Righteousness or Wisdom. Hold Shift for Light. Press twice to put the same seal up again." },
 	{ "CLICK PaladinButtonSeal:Light", "Seal of Light", "Only needed if Shift plus the seal key is used for something else." },
+	{ "CLICK PaladinButtonConsecrate:LeftButton", "Consecration on / off", "Casts it now, and the attack key keeps it going. After attacking, press again to stop. It also stops when the fight ends." },
 	{ "CLICK PaladinButtonRole:LeftButton", "Main tank / off-tank", "Off-tank leaves out Holy Shield. You can also click the Holy Shield icon under the button. Both work in combat." },
 }
 BINDING_HEADER_PALADINBUTTON = "Paladin Button"
@@ -31,7 +31,8 @@ local function secureButton(name)
 	b:SetAttribute("macrotext", "")
 	return b
 end
-local main, seal, role = secureButton("PaladinButtonMain"), secureButton("PaladinButtonSeal"), secureButton("PaladinButtonRole")
+local main, seal = secureButton("PaladinButtonMain"), secureButton("PaladinButtonSeal")
+local consecrate, role = secureButton("PaladinButtonConsecrate"), secureButton("PaladinButtonRole")
 
 -- Which spell each press tries. J: seal and Judgement, H: Holy Strike, S: Holy Shield, C: Consecration.
 -- With Wisdom and Light J is the seal and three Holy Strikes, so it holds H already.
@@ -53,7 +54,8 @@ main:SetAttribute("head", "/targetenemy [noharm][dead]\n/startattack [harm,nodea
 SecureHandlerWrapScript(main, "OnClick", main, [[
 	if button == "RightButton" or self:GetAttribute("setup") then return false end
 	local mode = self:GetAttribute("mode")
-	local list = self:GetAttribute(((button == "Consecrate" or IsShiftKeyDown()) and "with-" or "order-") .. mode)
+	local list = self:GetAttribute((self:GetAttribute("consecrate") and "with-" or "order-") .. mode)
+	self:SetAttribute("pressed", true)
 	if self:GetAttribute("offtank") then list = gsub(list, "S", "") end
 	local step = (self:GetAttribute("step") or 0) + 1
 	if step > strlen(list) then step = 1 end
@@ -88,6 +90,15 @@ SecureHandlerWrapScript(seal, "OnClick", main, [[
 	owner:SetAttribute("lead", 8)
 ]])
 
+-- It only changes after the attack key was used, so pressing it several times to get the spell off
+-- doesn't switch it back and forth.
+SecureHandlerWrapScript(consecrate, "OnClick", main, [[
+	if owner:GetAttribute("pressed") or not owner:GetAttribute("consecrate") then
+		owner:SetAttribute("consecrate", not owner:GetAttribute("consecrate"))
+	end
+	owner:SetAttribute("pressed", nil)
+	self:SetAttribute("macrotext", owner:GetAttribute("consecrate") and owner:GetAttribute("cast-C") or "")
+]])
 SecureHandlerWrapScript(role, "OnClick", main, [[
 	owner:SetAttribute("offtank", not owner:GetAttribute("offtank"))
 ]])
@@ -227,7 +238,7 @@ for i, name in ipairs({ "Holy Strike", "Holy Shield", "Judgement", "Consecration
 	local cell = CreateFrame("Frame", nil, row)
 	cell:SetSize(SMALL, SMALL)
 	cell:SetPoint("LEFT", (i - 1) * (SMALL + 4), 0)
-	rectangle(cell, -7, cell, 1, 0, 0, 0, .85)
+	cell.back = rectangle(cell, -7, cell, 1, 0, 0, 0, .85)
 	cell.name = name
 	cell.icon = spellIcon(cell, SMALL)
 	cell.icon:SetPoint("CENTER")
@@ -247,10 +258,13 @@ for i, name in ipairs({ "Holy Strike", "Holy Shield", "Judgement", "Consecration
 	cells[i], byName[name] = cell, cell
 end
 
--- The click area on the Holy Shield icon. It's secure, so it's placed from the main button: anything it
+-- The click areas on the Holy Shield and Consecration icons. They're secure, so they're placed from the main button: anything they
 -- were anchored to would be locked in combat too.
-role:SetSize(SMALL, SMALL)
-role:SetPoint("TOPLEFT", main, "BOTTOM", SMALL + 4 - (4 * SMALL + 3 * 4) / 2, -15)
+local AREAS = { [role] = 1, [consecrate] = 3 } -- icons to the left of it
+for area, before in pairs(AREAS) do
+	area:SetSize(SMALL, SMALL)
+	area:SetPoint("TOPLEFT", main, "BOTTOM", before * (SMALL + 4) - (4 * SMALL + 3 * 4) / 2, -15)
+end
 
 -- The two hints breathe slowly. The game sets their visibility, "holder" only does the breathing.
 local holder = CreateFrame("Frame", nil, view)
@@ -341,7 +355,6 @@ local function updateCooldowns()
 	end
 end
 
-local withConsecration
 local function updateRow()
 	local mode = main:GetAttribute("mode")
 	row:SetShown(not options.noRow)
@@ -349,7 +362,9 @@ local function updateRow()
 	byName["Holy Shield"].icon:SetAlpha(offtank and .3 or 1)
 	roleText:SetText(offtank and "OT" or "")
 	byName["Judgement"].icon:SetAlpha(mode == "R" and 1 or .3)
-	byName["Consecration"].icon:SetAlpha((withConsecration or IsShiftKeyDown()) and 1 or .3)
+	local burning = main:GetAttribute("consecrate")
+	byName["Consecration"].icon:SetAlpha(burning and 1 or .3)
+	if burning then byName["Consecration"].back:SetColorTexture(.85, .5, .2, 1) else byName["Consecration"].back:SetColorTexture(0, 0, 0, .85) end
 end
 
 local function updateIcons()
@@ -375,7 +390,7 @@ local function nextSpell()
 	local mode = main:GetAttribute("mode")
 	local slot = "J"
 	if (main:GetAttribute("lead") or 0) == 0 then
-		local list = main:GetAttribute(((withConsecration or IsShiftKeyDown()) and "with-" or "order-") .. mode)
+		local list = main:GetAttribute((main:GetAttribute("consecrate") and "with-" or "order-") .. mode)
 		if main:GetAttribute("offtank") then list = list:gsub("S", "") end
 		local step = (main:GetAttribute("step") or 0) + 1
 		if step > #list then step = 1 end
@@ -495,9 +510,11 @@ local function updateShown()
 	if InCombatLockdown() then return end
 	main:EnableMouse(not options.hidden)
 	main:SetScale(SCALES[options.size] or 1)
-	role:SetScale(SCALES[options.size] or 1)
-	role:SetFrameLevel(view:GetFrameLevel() + 10)
-	role:EnableMouse(not options.hidden and not options.noRow)
+	for area in pairs(AREAS) do
+		area:SetScale(SCALES[options.size] or 1)
+		area:SetFrameLevel(view:GetFrameLevel() + 10)
+		area:EnableMouse(not options.hidden and not options.noRow)
+	end
 	updateRow()
 end
 
@@ -514,7 +531,7 @@ local HELP = "Keep pressing the attack key. Each press tries one spell: seal or 
 	.. "The big icon is the seal you chose, and the bar under it is the time left on your seal. A grey icon with a dull red edge means no seal is up. The row below shows the cooldowns, and a spell lights up when it's cast. The bright frame is what your next press tries; on the big icon that means the seal. It's dim while that spell isn't ready. The dark sweep over the big icon is the global cooldown.\n\n"
 	.. "A small icon on the left means your mana suggests another seal (Wisdom under 25%, back at 40%). One on the right is about your health (Light under 50%, back at 85%).\n\n"
 	.. "The attack key itself can't see your seal. If it ran out and nothing gets judged, press the seal key twice.\n\n"
-	.. "Consecration also hits enemies under crowd control: only hold Shift when none are near.\n\n"
+	.. "Consecration also hits enemies under crowd control: only turn it on when none are near. Its icon is lit while it's on.\n\n"
 	.. "While this window is open the button doesn't cast, and you can drag it."
 
 local function tooltip(frame, text)
@@ -569,7 +586,7 @@ local function keyPressed(_, key)
 	if setKey(key, action[1]) then
 		say(GetBindingText(key) .. ": " .. action[2] .. "." .. (before ~= "" and before ~= action[1] and " It was used for: " .. (GetBindingName(before) or before) .. "." or ""))
 		local shifted = GetBindingAction("SHIFT-" .. key)
-		if listening % 2 == 1 and ACTIONS[listening + 1] and shifted ~= "" then
+		if listening == 2 and shifted ~= "" then -- the seal key, followed by the one for Light
 			say("Shift with that key is used for " .. (GetBindingName(shifted) or shifted) .. ", so set a key for \"" .. ACTIONS[listening + 1][2] .. "\" too.")
 		end
 	else
@@ -689,10 +706,6 @@ main:HookScript("OnClick", function(_, click)
 	if click == "RightButton" or main:GetAttribute("setup") then return end
 	press = 1
 	hushErrors()
-	if withConsecration ~= (click == "Consecrate") then
-		withConsecration = click == "Consecrate"
-		updateRow()
-	end
 end)
 main:HookScript("OnMouseUp", function(_, click) if click == "RightButton" then toggle() end end)
 main:RegisterForDrag("LeftButton")
@@ -723,9 +736,11 @@ events:SetScript("OnEvent", function(self, event, name, _, spellID)
 		updateSound()
 		main:SetAttribute("offtank", options.offtank or false)
 		tooltip(role, "Holy Shield: click to switch between main tank and off-tank. Off-tank leaves it out.")
+		tooltip(consecrate, "Consecration: click to turn it on or off for the attack key. It turns off when the fight ends.")
 		tooltip(main, "Paladin Button: the seal you chose. Right-click for settings and help.")
 		main:HookScript("OnAttributeChanged", function(_, attribute)
 			if attribute == "mode" then updateIcons() end
+			if attribute == "consecrate" then updateRow() end
 			if attribute == "offtank" then
 				options.offtank = main:GetAttribute("offtank") or nil
 				updateRow()
@@ -733,7 +748,7 @@ events:SetScript("OnEvent", function(self, event, name, _, spellID)
 		end)
 		view:SetScript("OnUpdate", animate)
 		for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
-			"SPELL_UPDATE_COOLDOWN", "MODIFIER_STATE_CHANGED", "PLAYER_DEAD", "UPDATE_BINDINGS" }) do self:RegisterEvent(e) end
+			"SPELL_UPDATE_COOLDOWN", "PLAYER_DEAD", "UPDATE_BINDINGS" }) do self:RegisterEvent(e) end
 		self:RegisterUnitEvent("UNIT_POWER_UPDATE", "player")
 		self:RegisterUnitEvent("UNIT_HEALTH", "player")
 		self:RegisterUnitEvent("UNIT_AURA", "player")
@@ -744,8 +759,6 @@ events:SetScript("OnEvent", function(self, event, name, _, spellID)
 		noteCast(spellID)
 	elseif event == "SPELL_UPDATE_COOLDOWN" then
 		updateCooldowns()
-	elseif event == "MODIFIER_STATE_CHANGED" then
-		updateRow()
 	elseif event == "UNIT_AURA" then
 		readSeal()
 	elseif event == "PLAYER_DEAD" then
@@ -758,6 +771,7 @@ events:SetScript("OnEvent", function(self, event, name, _, spellID)
 		main:SetAttribute("setup", nil)
 		main:SetAttribute("lead", LEAD)
 	else
+		if event == "PLAYER_REGEN_ENABLED" then main:SetAttribute("consecrate", nil) end
 		writeMacros()
 		readSeal()
 		updateIcons()
