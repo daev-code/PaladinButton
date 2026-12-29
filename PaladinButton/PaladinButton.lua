@@ -529,6 +529,7 @@ local flashes = {} -- texture: strength left
 -- When each spell went off last and how long its cooldown is. In a fight the game hides the time left, not
 -- whether a cooldown runs, so the lengths are measured.
 local lastCast, lastGlobal = {}, -9
+local onlyGlobal = {} -- by name: only the global cooldown holds it up. The game's answer is only right during its event.
 local lengths = { [STRIKE] = 6, [SHIELD] = 10, [JUDGE] = 8, [BURN] = 8 }
 local function noteCast(spellID)
 	local name = not secret(spellID) and C_Spell.GetSpellName(spellID)
@@ -565,6 +566,8 @@ local function updateCooldowns()
 	for i, cell in ipairs(cells) do
 		local duration = i > 1 and C_Spell.GetSpellCooldownDuration(cell.name, true)
 		if duration then cell.cooldown:SetCooldownFromDurationObject(duration) else cell.cooldown:Clear() end
+		local info = i > 1 and C_Spell.GetSpellCooldown(cell.name)
+		onlyGlobal[cell.name] = info and info.isOnGCD or false
 	end
 end
 
@@ -610,16 +613,17 @@ local function readyIn(name, now)
 	local info = C_Spell.GetSpellCooldown(name)
 	if not (info and info.isActive) then return 0 end
 	local gcd = name == JUDGE and 0 or math.max(0, lastGlobal + 1.5 - now)
-	if info.isOnGCD then return math.max(.01, gcd) end
+	if onlyGlobal[name] or name == SEALS[main:GetAttribute("mode")] then return math.max(.01, gcd) end
 	return math.max(.05, gcd, (lastCast[name] or now) + (lengths[name] or 0) - now)
 end
 local function measure(now)
 	for name in pairs(lengths) do
 		local cell, info = byName[name], C_Spell.GetSpellCooldown(name)
-		if cell.cooling and not (info and info.isActive and not info.isOnGCD) then
+		if cell.cooling and not (info and info.isActive) and now - lastCast[name] > .5 then
 			cell.cooling = nil
 			local took = now - lastCast[name]
-			if took > 3 and took < 20 then lengths[name] = took end
+			-- not when the global cooldown of another spell ended just now: that one may have been the longer
+			if took > 3 and took < 20 and now - lastGlobal > 1.6 then lengths[name] = took end
 		end
 	end
 end

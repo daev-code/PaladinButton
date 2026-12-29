@@ -63,7 +63,7 @@ local function find(n) local base,r=n:lower():match("^(.-)%((.-)%)$"); local s=S
  if not base then return (RANK[s[1]] and s[1]-1 or s[1]),s,s[1] end return s[1],s,s[1] end
 C_Spell={GetSpellInfo=function(n) local _,s=find(n); return s and {spellID=s[1]} end,GetSpellSubtext=function(id) return RANK[id] or "" end,
  GetSpellIDForSpellIdentifier=function(n) return (find(n)) end,GetSpellName=function(id) for n,s in pairs(SPELLS) do if s[1]==id then return (n:gsub('(%a)(%a*)',function(a,b) return a:upper()..b end):gsub(' Of ',' of '):gsub(' The ',' the ')) end end end,
- GetSpellCooldownDuration=function(n,noGcd) local e=cd[n:lower()]; if not noGcd then e=math.max(e,gcd) end if e>now then return e-now end end,GetSpellCooldown=function(n) local k=n:lower(); local g=(k=="judgement" and not JGCD) and 0 or gcd; local e=math.max(cd[k],g); return {isActive=e>now,isOnGCD=e>now and g>=cd[k],startTime=combat and SECRET or e-10,duration=combat and SECRET or 10} end,IsSpellInRange=function() return enemy end,
+ GetSpellCooldownDuration=function(n,noGcd) local e=cd[n:lower()]; if not noGcd then e=math.max(e,gcd) end if e>now then return e-now end end,GetSpellCooldown=function(n) local k=n:lower(); local g=(k=="judgement" and not JGCD) and 0 or gcd; local e=math.max(cd[k],g); return {isActive=e>now,isOnGCD=(IN_EVENT and e>now and g>=cd[k]) or not IN_EVENT and e>now,startTime=combat and SECRET or e-10,duration=combat and SECRET or 10} end,IsSpellInRange=function() return enemy end,
  IsSpellUsable=function(n) return not(n=="Judgement" and not(sealUp and now<sealEnd)) and SPELLS[n:lower()]~=nil end,GetSpellTexture=function(n) return "tex:"..n end}
 C_SpellBook={FindSpellOverrideByID=function(i) return i end,FindBaseSpellByID=function(i) return i end}
 C_Item={GetItemInfo=function() end,GetItemSpell=function() end,IsEquippableItem=function() end}; function SecureCmdItemParse(a) return a end
@@ -76,7 +76,7 @@ function CastSpellByName(n) tried=n:lower():gsub('%(.*','')
  local offGcd=n=="judgement" and not JGCD
  if now<cd[n] or (now<gcd and not offGcd) or (n=="judgement" and (not enemy or not sealUp or now>=sealEnd)) then return end
  fire("UNIT_SPELLCAST_SENT","player","t",id,s[1])
- cd[n]=now+s[2]; if not offGcd then gcd=now+1.5 end fire("SPELL_UPDATE_COOLDOWN")
+ cd[n]=now+s[2]; if not offGcd then gcd=now+1.5 end IN_EVENT=true; fire("SPELL_UPDATE_COOLDOWN"); IN_EVENT=false
  if n:find("^seal") then sealUp,sealEnd=n,now+30 elseif n=="judgement" then judged=sealUp; log[#log+1]={now,"judged "..sealUp}; sealUp=nil end
  log[#log+1]={now,n}; fire("UNIT_SPELLCAST_SUCCEEDED","player",id,s[1])
 end

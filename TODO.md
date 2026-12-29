@@ -5,7 +5,7 @@ Ideas are tried in the mockup first (`mockup/index.html`), then moved to the add
 ## To check in the game
 - [ ] The attack key also casts when it comes up (2.4.0).
 - [ ] The red SEAL warning (2.5.0).
-- [ ] The two lists, the smart start, the white frame on the next spell and the grey icons (3.0.0).
+- [ ] The two lists, the smart start, the white frame on the next spell and the grey icons (3.0.1).
 
 ## To decide
 - [ ] Fewer tries for only the first list after a seal key (now 20, about 2 seconds).
