@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Paladin Button mockup</title>
+<style>
+:root{--bg:#171a1c;--panel:#202427;--line:#33393d;--text:#d9d6cc;--dim:#969a96;--gold:#dbad57;--red:#99453d;--green:#6f9468;--u:2.6px}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI",system-ui,sans-serif}
+main{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:14px;padding:14px;max-width:1300px;margin:auto}
+section{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px 14px}
+h1{font-size:16px;margin:0}h2{font-size:13px;margin:0 0 8px;color:var(--gold);font-weight:600}
+.col{display:grid;gap:14px;align-content:start;min-width:0}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select,input[type=text],input[type=number]{font:inherit;color:var(--text);background:#2b3034;border:1px solid #434a4f;border-radius:4px;padding:4px 10px}
+button{cursor:pointer}button:hover{border-color:#6a7277}button.on{background:#4a3d22;border-color:var(--gold)}
+:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+input[type=text]{width:120px;font-family:Consolas,monospace;letter-spacing:1px}input[type=number]{width:66px;padding:4px}
+input[type=range]{accent-color:var(--gold);width:120px}input[type=checkbox]{accent-color:var(--gold)}
+.set{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:6px 0}
+.note{color:var(--dim);font-size:12.5px;margin:6px 0 0}
+#stage{height:400px;position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 115%,#4b4737,#2b2e2b 55%,#1c2021);display:grid;place-items:center}
+#foe{position:absolute;top:12px;left:0;right:0;text-align:center;color:#c7b9a2;font-size:13px}
+#last{position:absolute;bottom:10px;left:0;right:0;text-align:center;color:var(--dim);font-size:13px}
+/* the button; one --u is one pixel in the game */
+#pb{position:relative;width:calc(44*var(--u));height:calc(44*var(--u));margin-top:calc(-26*var(--u))}
+#pb *{position:absolute}
+.fill{inset:0}
+#glow{inset:calc(-20*var(--u));border-radius:30%;background:radial-gradient(closest-side,currentColor 45%,transparent);mix-blend-mode:screen}
+#rim{inset:calc(-2*var(--u));background:#000}#edge{inset:calc(-1*var(--u))}
+.icon{overflow:hidden;background:#111}.icon svg{inset:0;width:100%;height:100%}
+#pb .gray{filter:grayscale(1) brightness(.75)}
+#alarm{inset:0;background:rgba(128,26,20,.72);display:grid;place-items:center;font-weight:700;font-size:calc(14*var(--u));color:#ffe3c4;text-shadow:0 0 3px #000,0 1px 2px #000}
+#alarm span{position:static}
+.num{font-weight:700;text-shadow:0 0 2px #000,0 0 3px #000,0 1px 1px #000;color:#f4efe0;line-height:1;white-space:nowrap}
+#key{right:calc(2*var(--u));top:calc(2*var(--u));font-size:calc(10*var(--u))}#ot{left:calc(2*var(--u));bottom:calc(2*var(--u));font-size:calc(10*var(--u))}
+.white{inset:0;background:#fff;mix-blend-mode:screen;opacity:0}
+#track{left:0;top:calc(49*var(--u));width:100%;height:calc(4*var(--u));background:#1f1f1f;outline:var(--u) solid rgba(0,0,0,.85)}#left{left:0;top:0;bottom:0}
+#row{top:calc(59*var(--u));left:50%;width:calc(121*var(--u));margin-left:calc(-60.5*var(--u));height:calc(21*var(--u))}
+.cell{width:calc(21*var(--u));height:100%}.cell .back{inset:calc(-1*var(--u));background:#000}
+.cell .cd{inset:0;display:grid;place-items:center;font-size:calc(11*var(--u))}
+.cell .off{top:calc(100% + 3*var(--u));left:0;right:0;text-align:center;color:#cc6154;font-size:calc(9.5*var(--u))}
+.mark{inset:calc(-2*var(--u));border:calc(2*var(--u)) solid #fff5d6;opacity:0;transition:opacity .06s}
+.hint{top:calc(11.5*var(--u));width:calc(21*var(--u));height:calc(21*var(--u));outline:var(--u) solid rgba(0,0,0,.85)}
+#hm{left:calc(-28*var(--u))}#hh{right:calc(-28*var(--u))}
+#keys{display:grid;grid-template-columns:repeat(auto-fill,minmax(195px,1fr));gap:6px}
+.k{display:flex;gap:8px;align-items:center;text-align:left;padding:5px 8px}
+.k b{flex:none;min-width:84px;text-align:center;background:#15181a;border:1px solid #4a5156;border-radius:4px;padding:1px 6px;font-weight:600;font-size:12.5px}
+.k.hit{background:#4a3d22;border-color:var(--gold)}
+canvas{width:100%;height:150px;display:block}
+#stats{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:8px;font-variant-numeric:tabular-nums}#stats b{color:var(--gold)}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+</style></head><body>
+<main>
+<div class="col">
+ <section class="bar"><h1>Paladin Button mockup</h1>
+  <button id="fight">Start fight</button><button id="auto">Press attack for me</button><button id="dispel">Remove my seal</button>
+  <label>Target <select id="range"><option value="melee">in melee</option><option value="near">out of melee</option><option value="far">out of range</option></select></label>
+ </section>
+ <section id="stage"><div id="foe"></div>
+  <div id="pb"><i id="glow"></i><i id="rim"></i><i id="edge"></i><div id="big" class="icon fill"></div><i id="sweep" class="fill"></i><div id="alarm"><span>SEAL</span></div><i id="flash" class="white"></i><span id="key" class="num"></span><span id="ot" class="num"></span>
+   <div id="track"><i id="left"></i></div><div id="row"></div><div id="hm" class="hint icon"></div><div id="hh" class="hint icon"></div></div>
+  <div id="last">Press your attack key</div></section>
+ <section><h2>Last 20 seconds</h2><canvas id="time"></canvas><div id="stats"></div><p class="note">Blocks are casts, small ticks are tries that weren't ready. The red line at the bottom marks time when a spell was ready but nothing was cast.</p></section>
+ <section><h2>Keys</h2><div id="keys"></div><p class="note">Press them on your keyboard. Click one to change it.</p></section>
+</div>
+<div class="col">
+ <section><h2>What a press does</h2>
+  <div class="set"><span>Each press tries</span><select data-s="tries"><option value="one">one spell</option><option value="all">all spells, in order</option></select></div>
+  <div class="set"><label for="up">Count key down and key up</label><input id="up" type="checkbox" data-s="up"></div>
+  <div class="set"><span>All spells: order</span><input type="text" data-s="all" aria-label="Order for all spells"></div>
+  <div class="set"><span>Righteousness</span><input type="text" data-s="R" aria-label="Righteousness list"></div>
+  <div class="set"><span>… with Consecration</span><input type="text" data-s="RC" aria-label="Righteousness list with Consecration"></div>
+  <div class="set"><span>Other seals</span><input type="text" data-s="O" aria-label="Other seals list"></div>
+  <div class="set"><span>… with Consecration</span><input type="text" data-s="OC" aria-label="Other seals list with Consecration"></div>
+  <p class="note">H Holy Strike, J seal and Judgement, S Holy Shield, C Consecration. With "one spell", more letters mean more chances. "All spells" only works in the game if your macro test says yes.</p>
+  <div class="set"><span>Tries for the seal at fight start</span><input type="number" min="0" max="60" data-s="lead"></div>
+  <div class="set"><span>Tries for the seal after a seal key</span><input type="number" min="0" max="60" data-s="keyLead"></div>
+  <div class="set"><span>Holy Strikes before another seal is renewed</span><input type="number" min="1" max="5" data-s="strikes"></div>
+  <div class="set"><span>Seal again after this many tries (0 = never)</span><input type="number" min="0" max="2000" step="10" data-s="again"></div>
+ </section>
+ <section><h2>Look</h2>
+  <div class="set"><span>Zoom</span><input type="range" min="1" max="3.4" step=".1" data-s="zoom"></div>
+  <div class="set"><label for="l1">Small icons</label><input id="l1" type="checkbox" data-s="row"></div>
+  <div class="set"><label for="l2">Cooldown numbers</label><input id="l2" type="checkbox" data-s="numbers"></div>
+  <div class="set"><label for="l3">Frame on the next spell</label><input id="l3" type="checkbox" data-s="frame"></div>
+  <div class="set"><label for="l4">Seal suggestions</label><input id="l4" type="checkbox" data-s="hints"></div>
+  <div class="set"><label for="l5">Red SEAL warning</label><input id="l5" type="checkbox" data-s="alarm"></div>
+ </section>
+ <section><h2>You</h2>
+  <div class="set"><span>Mana <span id="mv"></span></span><input type="range" min="0" max="100" data-s="mana"></div>
+  <div class="set"><span>Health <span id="hv"></span></span><input type="range" min="0" max="100" data-s="health"></div>
+  <div class="set"><span>Time between automatic presses (ms)</span><input type="number" min="60" max="1000" step="10" data-s="gap"></div>
+ </section>
+ <section class="bar"><button id="copy">Copy my settings</button><button id="reset">Reset</button><p class="note" style="margin:0">Paste them to Claude to put them in the addon.</p></section>
+</div>
+</main>
+<script id="engine">
+// A small copy of the game's rules and the addon's logic (PaladinButton.lua). Times in seconds.
+const SEALS={R:"Seal of Righteousness",W:"Seal of Wisdom",L:"Seal of Light",C:"Seal of the Crusader",J:"Seal of Justice",M:"Seal of Command"};
+const CD={"Holy Strike":6,"Holy Shield":10,"Judgement":8,"Consecration":8,"Crusader Strike":6,"Exorcism":15,"Hammer of Wrath":6};
+const DEFAULTS={tries:"one",up:true,all:"HJSC",R:"HJHJHJS",RC:"HJHJCHJHJS",O:"JJS",OC:"JJCJJS",lead:16,keyLead:20,strikes:3,again:0,zoom:2.6,row:true,numbers:true,frame:true,hints:true,alarm:true,mana:90,health:90,gap:190};
+const SLOT={H:"Holy Strike",S:"Holy Shield",C:"Consecration"},isSeal=n=>n.startsWith("Seal of ");
+function makeGame(set){
+ const g={now:0,fight:false,range:"melee",cd:{},gcd:0,seal:null,sealEnd:0,mode:"R",pos:0,step:0,lead:set.lead,used:false,jtries:0,consecrate:false,offtank:false,log:[],lost:0,fought:0,
+  // what the addon believes, which can be wrong
+  shown:false,shownEnd:0,failing:0,gone:0,lastPress:-9,alarm:false,onCast:null};
+ const line=()=>g.mode==="R"?[SEALS.R,"Judgement"]:[SEALS[g.mode],...Array(Math.max(1,set.strikes|0)).fill("Holy Strike")];
+ g.due=()=>line()[g.pos%line().length];
+ g.up=()=>!!g.seal&&g.now<g.sealEnd;
+ g.cooling=n=>Math.max((g.cd[n]||0)-g.now,n==="Judgement"?0:g.gcd-g.now,0);
+ g.possible=n=>g.cooling(n)<=0&&(n!=="Judgement"||g.up())&&(isSeal(n)||n==="Consecration"||n==="Holy Shield"||g.range==="melee"||(g.range==="near"&&!/Strike/.test(n)));
+ g.cast=n=>{
+  if(!g.possible(n)){g.log.push({t:g.now,n,ok:false});return false}
+  if(CD[n])g.cd[n]=g.now+CD[n];
+  if(n!=="Judgement")g.gcd=g.now+1.5;
+  if(isSeal(n)){g.seal=n;g.sealEnd=g.now+30;g.shown=n;g.shownEnd=g.sealEnd}
+  if(n==="Judgement"){g.seal=null;g.shown=false}
+  // the game moves the sequence on for a cast from any key
+  if(g.used&&g.due()===n)g.pos=(g.pos+1)%line().length;
+  g.log.push({t:g.now,n,ok:true});if(g.onCast)g.onCast(n);return true};
+ g.list=()=>{let l=set[(g.mode==="R"?"R":"O")+(g.consecrate?"C":"")]||"J";if(g.offtank)l=l.replace(/S/g,"");return l||"J"};
+ g.allList=()=>[...set.all].filter(c=>(c!=="S"||!g.offtank)&&(c!=="C"||g.consecrate));
+ const spell=c=>c==="J"?g.due():SLOT[c];
+ g.next=()=>{if(g.lead>0)return g.due();
+  if(set.tries==="all")return g.allList().map(spell).find(g.possible)||null;
+  const l=g.list();return spell(l[g.step>=l.length?0:g.step])};
+ const go=c=>{if(c==="J"){g.used=true;if(set.again>0&&++g.jtries>set.again){g.pos=0;g.jtries=0}}return g.cast(spell(c))};
+ g.press=()=>{ // one half of a press
+  g.lastPress=g.now;
+  if(g.lead>0){g.lead--;g.step=1;go("J");return}
+  if(set.tries==="all"){for(const c of g.allList())go(c);return}
+  const l=g.list();if(g.step>=l.length)g.step=0;go(l[g.step++])};
+ g.sealKey=m=>{ // your own seal key, or "Judge"
+  const n=m==="Judge"?"Judgement":SEALS[m],mode=m==="Judge"?g.mode:m;
+  if(m==="Judge"){if(g.mode==="R"){g.cast(n);return}const did=g.cast(n);g.fresh(mode);return did}
+  if(g.used||g.mode!==mode){g.fresh(mode);g.used=true}else g.lead=set.keyLead;
+  g.cast(n)};
+ g.fresh=mode=>{g.mode=mode;g.pos=0;g.step=0;g.used=false;g.lead=set.keyLead;g.jtries=0};
+ g.start=()=>{g.fight=true;g.lead=set.lead;g.from=g.now;g.lost=0;g.fought=0;g.log=[];g.lostLog=[]};
+ g.stop=()=>{g.fight=false;g.pos=0;g.used=false;g.shown=g.up()?g.seal:false;g.shownEnd=g.sealEnd};
+ g.lostLog=[];
+ g.tick=dt=>{
+  g.now+=dt;
+  if(g.shown&&g.now>=g.shownEnd)g.shown=false;
+  if(!g.fight&&!g.up())g.shown=false;
+  const due=g.due();
+  g.failing=g.fight&&g.shown&&due==="Judgement"&&g.now-g.lastPress<.6&&g.cooling("Judgement")<=0&&g.range!=="far"?g.failing+dt:0;
+  if(g.failing>=2)g.shown=false;
+  g.gone=g.fight&&!g.shown&&!isSeal(due)?g.gone+dt:0;g.alarm=g.gone>=.4;
+  if(g.fight){g.fought+=dt;
+   const want=[due,"Holy Strike",...(g.offtank?[]:["Holy Shield"]),...(g.consecrate?["Consecration"]:[])];
+   if(want.some(g.possible)){g.lost+=dt;const e=g.lostLog.at(-1);if(e&&g.now-dt-e[1]<.03)e[1]=g.now;else g.lostLog.push([g.now-dt,g.now])}}
+  if(g.log.length>4000)g.trim=(g.trim||[]).concat(g.log.splice(0,2000).filter(e=>e.ok))};
+ g.count=n=>(g.trim||[]).concat(g.log).filter(e=>e.ok&&e.t>=(g.from||0)&&(e.n===n||n==="Seal"&&isSeal(e.n))).length;
+ return g}
+</script>
+<script>
+const $=id=>document.getElementById(id);
+const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem("pb-"+k));localStorage.setItem("pb-"+k,JSON.stringify(v))}catch{return null}};
+const set=Object.assign({},DEFAULTS,store("set")||{});
+let g=makeGame(set);
+const ACTIONS=[["attack","Attack","E"],["role","Holy Shield on / off","Alt+Shift+E"],["cons","Consecration on / off","Alt+Shift+Q"],["Judge","Judgement","Q"],
+ ["R","Seal of Righteousness","1"],["W","Seal of Wisdom","2"],["L","Seal of Light","3"],["C","Seal of the Crusader","4"],["J","Seal of Justice","5"],["M","Seal of Command","6"],
+ ["Crusader Strike","Crusader Strike","Ctrl+E"],["Holy Shield","Holy Shield","Shift+E"],["Exorcism","Exorcism","Alt+E"],["Hammer of Wrath","Hammer of Wrath","Shift+Q"],["Consecration","Consecration","Alt+Q"],["fight","Start / end fight","Space"]];
+const keys=Object.assign(Object.fromEntries(ACTIONS.map(a=>[a[0],a[2]])),store("keys")||{});
+const RGB={R:[219,173,87],W:[97,143,214],L:[204,204,158],C:[199,115,82],J:[158,138,194],M:[204,133,77]},MISSING=[153,69,61],NEUTRAL=[71,71,71];
+const modeOf=Object.fromEntries(Object.entries(SEALS).map(([k,v])=>[v,k]));
+const ART={ // simple stand-ins for the game's icons
+ [SEALS.R]:["#8a5a1c","#e9c877",'<path d="M32 8l5 30h-10zM20 40h24M32 40v15"/>'],[SEALS.W]:["#1d3a73","#8db8f0",'<path d="M32 10c10 14 15 21 15 29a15 15 0 0 1-30 0c0-8 5-15 15-29z"/>'],
+ [SEALS.L]:["#6b6636","#f1eebc",'<circle cx="32" cy="32" r="10"/><path d="M32 8v8M32 48v8M8 32h8M48 32h8M15 15l6 6M43 43l6 6M49 15l-6 6M21 43l-6 6"/>'],[SEALS.C]:["#6d2c1b","#f0ae8c",'<path d="M32 9v46M16 25h32"/>'],
+ [SEALS.J]:["#42345f","#c9b6ee",'<path d="M32 10v44M14 20h36M14 20l-6 16h12zM50 20l-6 16h12zM22 54h20"/>'],[SEALS.M]:["#6f3a14","#f2b377",'<path d="M14 32a18 18 0 1 0 36 0a18 18 0 1 0-36 0M32 20v24M20 32h24"/>'],
+ "Holy Strike":["#5c4a1c","#f6e08f",'<path d="M16 12h26v16H16zM29 28v27"/>'],"Holy Shield":["#2c4c62","#a8d6ee",'<path d="M32 9l19 6c0 20-6 32-19 40c-13-8-19-20-19-40z"/>'],
+ "Judgement":["#6a4a12","#ffd977",'<path d="M20 14l22 22M14 20l12-12M36 42l12-12M34 28L12 50M36 55h18"/>'],"Consecration":["#6b2f10","#ffb066",'<path d="M12 50h40M18 44c-4-10 6-12 4-22c8 6 8 12 6 22M34 44c-2-14 8-16 6-28c10 10 10 20 6 28"/>']};
+const art=n=>{const[a,b,p]=ART[n];return`<svg viewBox="0 0 64 64"><defs><radialGradient id="g${n.replace(/\W/g,"")}"><stop stop-color="${b}" stop-opacity=".55"/><stop offset="1" stop-color="${a}"/></radialGradient></defs><rect width="64" height="64" fill="${a}"/><rect width="64" height="64" fill="url(#g${n.replace(/\W/g,"")})"/><g fill="none" stroke="${b}" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">${p}</g></svg>`};
+const icon=(el,n)=>{if(el.dataset.n!==n){el.dataset.n=n;el.innerHTML=art(n)}};
+const CELLS=["seal","Holy Strike","Holy Shield","Judgement","Consecration"],cell={};
+CELLS.forEach((n,i)=>{const d=document.createElement("div");d.className="cell";d.style.left=`calc(${i*25}*var(--u))`;d.innerHTML='<i class="back"></i><div class="icon fill"></div><i class="sw fill"></i><span class="cd num"></span><i class="white"></i><span class="off num"></span><i class="mark"></i>';$("row").append(d);
+ cell[n]={back:d.querySelector(".back"),icon:d.querySelector(".icon"),sw:d.querySelector(".sw"),cd:d.querySelector(".cd"),white:d.querySelector(".white"),off:d.querySelector(".off"),mark:d.querySelector(".mark"),flash:0};if(n!=="seal")icon(cell[n].icon,n)});
+let mainFlash=0,press=0,alpha=1;
+const hook=()=>{g.onCast=n=>{const c=cell[isSeal(n)?"seal":n];if(c)c.flash=.8;if(isSeal(n))mainFlash=.55;$("last").textContent=n}};hook();
+
+function act(id,up){
+ if(id==="attack"){if(up&&!set.up)return;if(!up)press=1;g.press()}
+ else if(up)return;
+ else if(id==="role")g.offtank=!g.offtank;
+ else if(id==="cons")g.consecrate=!g.consecrate;
+ else if(id==="fight")toggleFight();
+ else if(id==="Judge"||SEALS[id])g.sealKey(id);
+ else g.cast(id);
+ if(!up)light(id)}
+function light(id){const b=document.querySelector(`[data-k="${id}"]`);b.classList.add("hit");clearTimeout(b.t);b.t=setTimeout(()=>b.classList.remove("hit"),150)}
+function toggleFight(){g.fight?g.stop():g.start();$("fight").textContent=g.fight?"End fight":"Start fight";$("fight").classList.toggle("on",g.fight)}
+const combo=e=>{let k=e.code.replace(/^(Key|Digit)/,"");if(/^(Shift|Control|Alt|Meta)/.test(k))return null;return(e.ctrlKey?"Ctrl+":"")+(e.altKey?"Alt+":"")+(e.shiftKey?"Shift+":"")+k};
+let listening=null,held=null;
+function drawKeys(){$("keys").innerHTML="";for(const[id,label]of ACTIONS){const b=document.createElement("button");b.className="k"+(listening===id?" on":"");b.dataset.k=id;b.innerHTML=`<b></b><span></span>`;b.firstChild.textContent=listening===id?"press a key":keys[id]||"none";b.lastChild.textContent=label;b.onclick=()=>{listening=listening===id?null:id;drawKeys()};$("keys").append(b)}$("key").textContent=keys.attack}
+addEventListener("keydown",e=>{
+ if(listening){e.preventDefault();const k=combo(e);if(!k)return;if(k!=="Escape"){for(const i in keys)if(keys[i]===k)keys[i]="";keys[listening]=k;store("keys",keys)}listening=null;drawKeys();return}
+ if(e.target.matches?.("input[type=text],input[type=number],select"))return;
+ const k=combo(e),id=k&&Object.keys(keys).find(i=>keys[i]===k);if(!id)return;
+ e.preventDefault();if(e.repeat)return;if(id==="attack")held=e.code;act(id)});
+addEventListener("keyup",e=>{if(e.code===held){held=null;act("attack",true)}if(e.key==="Alt")e.preventDefault()});
+addEventListener("blur",()=>held=null);
+document.addEventListener("click",e=>{if(e.target.closest("button"))document.activeElement.blur()});
+
+for(const el of document.querySelectorAll("[data-s]")){const k=el.dataset.s,box=el.type==="checkbox";const show=()=>box?el.checked=set[k]:el.value=set[k];show();
+ el.addEventListener("input",()=>{let v=box?el.checked:el.value;if(el.type==="number"||el.type==="range"){v=Number(v);if(!Number.isFinite(v)||el.value==="")return;v=Math.min(Number(el.max),Math.max(Number(el.min),v))}
+  if(el.type==="text"){v=v.toUpperCase().replace(/[^HJSC]/g,"");if(!v)return}set[k]=v;store("set",set);if(k==="strikes")g.pos=0});
+ el.addEventListener("change",()=>{show();if(el.tagName==="SELECT"||box||el.type==="range")el.blur()})}
+$("range").onchange=e=>{g.range=e.target.value;e.target.blur()};
+$("fight").onclick=toggleFight;$("dispel").onclick=()=>{g.seal=null;if(!g.fight)g.shown=false};
+let auto=0,autoUp=0;$("auto").onclick=()=>{auto=auto?0:g.now||.001;autoUp=0;$("auto").classList.toggle("on",!!auto)};
+$("reset").onclick=()=>{try{localStorage.removeItem("pb-set");localStorage.removeItem("pb-keys")}catch{}location.reload()};
+$("copy").onclick=async()=>{const text="Paladin Button mockup settings: "+JSON.stringify({...set,consecrate:g.consecrate,offtank:g.offtank,keys});try{await navigator.clipboard.writeText(text);$("copy").textContent="Copied"}catch{prompt("Copy this:",text)}setTimeout(()=>$("copy").textContent="Copy my settings",1500)};
+
+const rgb=c=>`rgb(${c})`,sweepCss=(left,total,dark)=>left>0?`conic-gradient(transparent ${(1-left/total)*100}%,rgba(0,0,0,${dark}) 0)`:"none";
+function draw(dt){
+ const m=g.mode,t=g.now,due=g.due();$("pb").style.setProperty("--u",set.zoom+"px");
+ let c=NEUTRAL,left=0;if(g.shown){c=RGB[modeOf[g.shown]];left=Math.min(1,(g.shownEnd-t)/30)}else if(g.fight)c=MISSING;
+ icon($("big"),SEALS[m]);$("big").classList.toggle("gray",!g.shown&&g.fight);
+ $("edge").style.background=$("left").style.background=rgb(c);$("glow").style.color=rgb(c);$("left").style.width=left*100+"%";
+ const beat=.5+.5*Math.sin(t*7);$("glow").style.opacity=g.shown?(g.shownEnd-t>5?.45:.2+.5*beat):g.fight?.15+.4*beat:0;
+ $("sweep").style.background=sweepCss(g.gcd-t,1.5,.55);$("alarm").style.opacity=g.alarm&&set.alarm?1:0;
+ mainFlash=Math.max(0,mainFlash-dt*2);$("flash").style.opacity=mainFlash;press=Math.max(0,press-dt*7);$("big").style.inset=`calc(${2.5*press}*var(--u))`;
+ $("ot").textContent=g.offtank?"OT":"";$("row").style.display=set.row?"":"none";
+ const n=g.next(),mark=n&&g.possible(n)?(isSeal(n)?"seal":n):null;
+ icon(cell.seal.icon,SEALS[m]);
+ for(const k of CELLS){const x=cell[k],off=k==="Holy Shield"&&g.offtank||k==="Consecration"&&!g.consecrate;
+  x.off.textContent=off?"OFF":"";x.icon.classList.toggle("gray",off);
+  x.icon.style.opacity=off?.3:k==="seal"?(isSeal(due)?1:.3):k==="Judgement"&&m!=="R"?.3:1;
+  x.back.style.background=off?rgb(MISSING):k==="Consecration"?"rgb(217,128,51)":"#000";
+  const cd=(g.cd[k]||0)-t;x.sw.style.background=k==="seal"?"none":sweepCss(cd,CD[k],.72);x.cd.textContent=set.numbers&&k!=="seal"&&cd>0?Math.ceil(cd):"";
+  x.flash=Math.max(0,x.flash-dt*2);x.white.style.opacity=x.flash;x.mark.style.opacity=set.frame&&mark===k?1:0}
+ const H={R:["W",v=>v<25,"L",v=>v<50],W:["R",v=>v>=40,"L",v=>v<50],L:["W",v=>v<25,"R",v=>v>=85]}[m]||["W",v=>v<25,"L",v=>v<50],breathe=.7+.3*Math.sin(t*3);
+ icon($("hm"),SEALS[H[0]]);icon($("hh"),SEALS[H[2]]);$("hm").style.opacity=set.hints&&H[1](set.mana)?breathe:0;$("hh").style.opacity=set.hints&&H[3](set.health)?breathe:0;
+ const wanted=g.fight?1:.75;alpha+=Math.sign(wanted-alpha)*Math.min(Math.abs(wanted-alpha),dt*4);$("pb").style.opacity=alpha;
+ $("mv").textContent=set.mana+"%";$("hv").textContent=set.health+"%";
+ $("foe").textContent=(g.fight?"Fighting":"Not in a fight")+", target "+$("range").selectedOptions[0].text+(auto?", pressing for you":"");
+ timeline()}
+function timeline(){
+ const cv=$("time"),r=devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;if(cv.width!==Math.round(w*r)||cv.height!==Math.round(h*r)){cv.width=Math.round(w*r);cv.height=Math.round(h*r)}
+ const x=cv.getContext("2d");x.setTransform(r,0,0,r,0,0);x.clearRect(0,0,w,h);const L=100,lane=(h-14)/6,X=t=>L+(w-L)*(1-(g.now-t)/20);
+ const names=["Seal","Holy Strike","Judgement","Holy Shield","Consecration","Other"],col=["#dbad57","#e6d9a0","#c98a4a","#7fa9c2","#c4703c","#8f9590"];
+ x.font='12px "Segoe UI",sans-serif';x.textBaseline="middle";names.forEach((n,i)=>{x.fillStyle="#969a96";x.fillText(n,0,lane*(i+.5));x.fillStyle="#2a2f32";x.fillRect(L,lane*(i+1)-1,w-L,1)});
+ for(let i=g.log.length-1;i>=0;i--){const e=g.log[i];if(g.now-e.t>20)break;let j=isSeal(e.n)?0:names.indexOf(e.n);if(j<0)j=5;x.fillStyle=e.ok?col[j]:"#50575b";
+  if(e.ok)x.fillRect(X(e.t),lane*j+3,Math.max(3,Math.min(g.now-e.t,e.n==="Judgement"?.3:1.5)/20*(w-L)),lane-7);else x.fillRect(X(e.t),lane*j+lane/2-2,1.5,5)}
+ x.fillStyle="#b0524a";for(const[a,b]of g.lostLog)if(b>g.now-20){const s=Math.max(L,X(a));x.fillRect(s,h-9,Math.max(1,X(b)-s),5)}}
+function stats(){const f=g.fought;$("stats").innerHTML=f?`<span>Fight <b>${f.toFixed(0)} s</b></span><span>Time lost <b>${(100*g.lost/f).toFixed(0)}%</b></span>`+["Seal","Holy Strike","Judgement","Holy Shield","Consecration"].map(n=>`<span>${n} <b>${g.count(n)}</b></span>`).join(""):"<span>Start a fight to see how well the time is used.</span>"}
+drawKeys();stats();setInterval(stats,400);
+let then=performance.now();
+function frame(at){let dt=Math.min(.25,Math.max(0,(at-then)/1000));then=at;
+ for(let left=dt;left>1e-6;){const s=Math.min(.01,left);left-=s;g.tick(s);if(auto){if(autoUp&&g.now>=autoUp){autoUp=0;act("attack",true)}if(g.now>=auto){auto=Math.max(g.now,auto)+set.gap/1000;autoUp=g.now+set.gap*.4/1000;act("attack")}}}
+ draw(dt);requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+</script></body></html>

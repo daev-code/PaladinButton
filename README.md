@@ -15,3 +15,5 @@ Right-click the button or type `/paladinbutton` for keys, settings and help. Ins
 Test (simulated fights with the client's own cast sequence code; needs Python with lupa and Blizzard's UI source):
 
     python -I tests/test_button.py PaladinButton <ui source>/Interface/AddOns
+
+Mockup: open `mockup/index.html` in a browser to try the keys, the order of the spells and the look without the game. It has its own copy of the rules, so change it together with the addon.
