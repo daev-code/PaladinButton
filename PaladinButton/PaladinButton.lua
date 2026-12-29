@@ -380,6 +380,14 @@ local function nextSpell()
 	return spell:find("^holy strike") and "Holy Strike" or spell:find("^judgement") and "Judgement" or nil
 end
 
+-- The whoosh of a holy spell that fails. The button tries spells that aren't ready on purpose, so it
+-- would sound all the time. This mutes the file everywhere, also for other paladins and priests.
+local FIZZLE = 569772 -- sound/spells/fizzle/fizzleholya
+local function updateSound()
+	if not MuteSoundFile then return end
+	if options.fizzle then UnmuteSoundFile(FIZZLE) else MuteSoundFile(FIZZLE) end
+end
+
 local press, alpha = 0, 1
 local function animate(_, elapsed)
 	local now = GetTime()
@@ -537,7 +545,7 @@ end
 local function createWindow()
 	window = CreateFrame("Frame", "PaladinButtonFrame", UIParent, "BackdropTemplate")
 	window:Hide()
-	window:SetSize(400, 580)
+	window:SetSize(400, 606)
 	window:SetPoint("CENTER", 0, 60)
 	window:SetFrameStrata("DIALOG")
 	window:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
@@ -595,6 +603,7 @@ local function createWindow()
 
 	option(12, -204, "noRow", "Hide cooldowns", "Show cooldowns", "The row with the button's spells and their cooldowns.", updateShown)
 	option(139, -204, "noFade", "Don't fade", "Fade when idle", "Outside combat and without a target the button fades into the background.", function() end)
+	option(12, -230, "fizzle", "Play fail sound", "Mute fail sound", "The whoosh when a holy spell can't be cast yet. Muting it also silences it for other players near you.", updateSound)
 	local size
 	local NEXT, LABEL = { small = false, large = "small" }, { small = "Size: small", large = "Size: large" }
 	size = button(window, 122, LABEL[options.size] or "Size: normal", function()
@@ -606,7 +615,7 @@ local function createWindow()
 	size:SetPoint("TOPLEFT", 266, -204)
 
 	local help = window:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	help:SetPoint("TOPLEFT", 12, -240)
+	help:SetPoint("TOPLEFT", 12, -266)
 	help:SetWidth(376)
 	help:SetJustifyH("LEFT")
 	help:SetText(HELP)
@@ -663,6 +672,7 @@ events:SetScript("OnEvent", function(self, event, name, _, spellID)
 			main:ClearAllPoints()
 			main:SetPoint(options.place[1], UIParent, options.place[2], options.place[3], options.place[4])
 		end
+		updateSound()
 		main:SetAttribute("offtank", options.offtank or false)
 		tooltip(role, "Holy Shield: click to switch between main tank and off-tank. Off-tank leaves it out.")
 		tooltip(main, "Paladin Button: the seal you chose. Right-click for settings and help.")
