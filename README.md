@@ -2,7 +2,7 @@
 
 One attack key for paladin tanks on the Forever client with Turtle-style classes (Holy Strike; Judgement uses up the seal).
 
-- **Attack:** every press tries one spell: seal or Judgement, Holy Strike, Holy Shield. A spell on cooldown costs one press and never blocks the others.
+- **Attack:** every press tries one spell: seal or Judgement, Holy Strike, Holy Shield. A spell on cooldown costs one press and never blocks the others. Holy Strike has the best chance at the next global cooldown, then the seal, then Holy Shield and Consecration.
 - **Your own seal keys:** they cast the seal as always, and the attack key then keeps that one up. It only judges Righteousness by itself. Judge the others with your own Judgement key; the attack key puts the seal up again. The addon finds these keys on the action bars and redirects them to its own button, so in a fight a click on the bar doesn't count.
 - **Consecration on / off** and **Holy Shield on / off** (off-tanking): what the attack key includes. Both stay as you set them.
 
@@ -11,8 +11,6 @@ Addons can't choose spells by mana, health or buffs in combat. Small icons at th
 The button shows the seal and its time left, the cooldowns, the global cooldown, and a frame around what the next press tries. The first small icon is the seal, bright when it's due. Without a seal in a fight it turns grey with a dull red edge. It fades when idle.
 
 Right-click the button or type `/paladinbutton` for keys, settings and help. Install: copy the `PaladinButton` folder to `Interface/AddOns`.
-
-`moveKeys` in the code runs once per character to set the agreed keys and can be removed later.
 
 Test (simulated fights with the client's own cast sequence code; needs Python with lupa and Blizzard's UI source):
 

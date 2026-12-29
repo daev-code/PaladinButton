@@ -39,9 +39,11 @@ main:SetAttribute("variant", 1)
 -- "lead": this many presses try only the seal, so it comes first in a fight and after a switch.
 local LEAD = 8
 main:SetAttribute("lead", LEAD)
+-- The oftener a spell is in the list, the likelier it gets the next global cooldown: Holy Strike first
+-- (it gives mana back), then the seal, then Holy Shield and Consecration.
 for mode in pairs(SEALS) do
-	main:SetAttribute("order-" .. mode, mode == "R" and "JHSH" or "JS")
-	main:SetAttribute("with-" .. mode, mode == "R" and "CJCHCS" or "CJCS")
+	main:SetAttribute("order-" .. mode, mode == "R" and "HJHJHJS" or "JJS")
+	main:SetAttribute("with-" .. mode, mode == "R" and "HJHJCHJHJS" or "JJCJJS")
 end
 main:SetAttribute("head", "/targetenemy [noharm][dead]\n/startattack [harm,nodead]\n")
 
@@ -417,30 +419,6 @@ local function noteCast(spellID)
 	if byName[name] then flashes[byName[name].flash] = .8 end
 end
 
--- TEMPORARY: writes down what was really cast, to compare the server with the simulated fights.
-local note
-local function log(spellID)
-	options.log = options.log or {}
-	local hiddenID = secret(spellID)
-	local name = not hiddenID and C_Spell.GetSpellName(spellID)
-	local entry = { t = math.floor(GetTime() * 10) / 10, id = hiddenID and "hidden" or spellID, name = not secret(name) and name or nil,
-		fight = InCombatLockdown(), mode = main:GetAttribute("mode"), before = note() }
-	local place = #options.log + 1
-	if place > 300 then return end
-	options.log[place] = entry
-	C_Timer.After(.4, function()
-		entry.after = note()
-		local up = {}
-		for _, sealName in pairs(SEALS) do
-			local ok, aura = pcall(C_UnitAuras.GetAuraDataBySpellName, "player", sealName, "HELPFUL")
-			if not ok then up[#up + 1] = "error" break
-			elseif secret(aura) then up[#up + 1] = "hidden" break
-			elseif aura then up[#up + 1] = sealName end
-		end
-		entry.buff = table.concat(up, ",")
-	end)
-end
-
 local function updateCooldowns()
 	local gcd = C_Spell.GetSpellCooldownDuration(SEALS.R, false)
 	if gcd then sweep:SetCooldownFromDurationObject(gcd) else sweep:Clear() end
@@ -498,8 +476,6 @@ local function inSequence()
 	if spell:find("^seal of ") then return "seal" end
 	return spell:find("^holy strike") and "Holy Strike" or spell:find("^judgement") and "Judgement" or nil
 end
-
-note = inSequence
 
 -- What the next press tries: the same steps as the secure code above, only looking.
 local SLOTS = { H = "Holy Strike", S = "Holy Shield", C = "Consecration" }
@@ -634,7 +610,6 @@ end
 --------------------------------------------------------------------------------
 
 local window, listening
-local moveKeys
 local rows = {}
 
 local HELP = "Keep pressing the attack key. Each press tries one spell: seal or Judgement, Holy Strike, Holy Shield, and Consecration if it's on.\n\n"
@@ -839,38 +814,6 @@ end)
 
 --------------------------------------------------------------------------------
 
--- Once: the keys of 1.0 to 1.5 make way for the agreed ones, and Crusader Strike gets Ctrl+E back.
-local OLD_KEYS = { "CTRL-E", "CTRL-Q", "CTRL-SHIFT-Q", "ALT-CTRL-Q" }
-function moveKeys()
-	if options.keysMoved then return end
-	if InCombatLockdown() then return C_Timer.After(5, moveKeys) end
-	local freed = {}
-	for _, key in ipairs(OLD_KEYS) do
-		if GetBindingAction(key):find("^CLICK PaladinButton") then
-			SetBinding(key, nil)
-			freed[key] = true
-		end
-	end
-	local failed = {}
-	local function give(key, command, label)
-		local before = GetBindingAction(key)
-		if before == command then return end
-		if before ~= "" then failed[#failed + 1] = label .. " (" .. key .. " is used for " .. (GetBindingName(before) or before) .. ")"
-		elseif not setKey(key, command) then failed[#failed + 1] = label end
-	end
-	if freed["CTRL-E"] then
-		local strike
-		eachBarSpell(function(name, command) if name == "Crusader Strike" then strike = strike or command end end)
-		if strike then give("CTRL-E", strike, "Crusader Strike") else failed[#failed + 1] = "Crusader Strike (not on your bars)" end
-	end
-	give("ALT-SHIFT-Q", ACTIONS[2][1], ACTIONS[2][2])
-	give("ALT-SHIFT-E", ACTIONS[3][1], ACTIONS[3][2])
-	SaveBindings(GetCurrentBindingSet())
-	options.keysMoved = true
-	refresh()
-	say("Alt+Shift+Q: Consecration on / off. Alt+Shift+E: Holy Shield on / off." .. (#failed > 0 and " Not set: " .. table.concat(failed, ", ") .. "." or ""))
-end
-
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
 events:SetScript("OnEvent", function(self, event, name, _, spellID)
@@ -879,6 +822,7 @@ events:SetScript("OnEvent", function(self, event, name, _, spellID)
 		self:UnregisterEvent("ADDON_LOADED")
 		PaladinButtonOptions = type(PaladinButtonOptions) == "table" and PaladinButtonOptions or {}
 		options = PaladinButtonOptions
+		options.log, options.keysMoved = nil, nil -- left by 2.0 and 2.1
 		if options.place and not InCombatLockdown() then
 			main:ClearAllPoints()
 			main:SetPoint(options.place[1], UIParent, options.place[2], options.place[3], options.place[4])
@@ -915,7 +859,6 @@ events:SetScript("OnEvent", function(self, event, name, _, spellID)
 		updateHints()
 	elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
 		noteCast(spellID)
-		log(spellID)
 	elseif event == "SPELL_UPDATE_COOLDOWN" then
 		updateCooldowns()
 	elseif event == "UNIT_AURA" then
@@ -936,7 +879,6 @@ events:SetScript("OnEvent", function(self, event, name, _, spellID)
 		updateIcons()
 		updateCooldowns()
 		updateShown()
-		if event == "PLAYER_ENTERING_WORLD" then C_Timer.After(2, moveKeys) end
 		findKeysSoon()
 	end
 end)
