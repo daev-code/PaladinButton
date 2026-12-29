@@ -64,12 +64,13 @@ canvas{width:100%;height:182px;display:block}
 </div>
 <div class="col">
  <section><h2>What a press does</h2>
+  <div class="set"><label for="order">Order</label><select id="order"><option value="turns">taking turns (new)</option><option value="single">one by one (in the addon now)</option><option value="own" disabled>your own</option></select></div>
   <div class="set"><label for="up">Count key down and key up</label><input id="up" type="checkbox" data-s="up"></div>
   <div class="set"><span>Righteousness</span><input type="text" data-s="R" aria-label="Righteousness list"></div>
   <div class="set"><span>… with Consecration</span><input type="text" data-s="RC" aria-label="Righteousness list with Consecration"></div>
   <div class="set"><span>Other seals</span><input type="text" data-s="O" aria-label="Other seals list"></div>
   <div class="set"><span>… with Consecration</span><input type="text" data-s="OC" aria-label="Other seals list with Consecration"></div>
-  <p class="note">H Holy Strike, J seal and Judgement, S Holy Shield, C Consecration. Each try is one letter, in turn, so more of a letter means more chances.</p>
+  <p class="note">Each try is one letter, in turn. H Holy Strike, S Holy Shield, C Consecration, J seal then Judgement. K: seal, Holy Strike, then Judgement. T: Holy Shield, Consecration and Holy Strike taking turns, only those switched on. With J, K and T the next spell comes when the last one was cast.</p>
   <div class="set"><span>Tries for the seal at fight start</span><input type="number" min="0" max="60" data-s="lead"></div>
   <div class="set"><span>Tries for the seal after a seal key</span><input type="number" min="0" max="60" data-s="keyLead"></div>
   <div class="set"><span>Holy Strikes before another seal is renewed</span><input type="number" min="1" max="5" data-s="strikes"></div>
@@ -96,14 +97,23 @@ canvas{width:100%;height:182px;display:block}
 // A small copy of the game's rules and the addon's logic (PaladinButton.lua). Times in seconds.
 const SEALS={R:"Seal of Righteousness",W:"Seal of Wisdom",L:"Seal of Light",C:"Seal of the Crusader",J:"Seal of Justice",M:"Seal of Command"};
 const CD={"Holy Strike":6,"Holy Shield":10,"Judgement":8,"Consecration":8,"Crusader Strike":6,"Exorcism":15,"Hammer of Wrath":6};
-const DEFAULTS={up:true,R:"HJHJHJS",RC:"HJHJCHJHJS",O:"JJS",OC:"JJCJJS",lead:16,keyLead:20,strikes:3,again:0,zoom:2.6,row:true,gcdGray:true,numbers:true,frame:"next",hints:true,alarm:true,mana:90,health:90,gap:190};
+const DEFAULTS={up:true,R:"KKT",RC:"KKT",O:"JT",OC:"JT",lead:16,keyLead:20,strikes:3,again:0,zoom:2.6,row:true,gcdGray:true,numbers:true,frame:"next",hints:true,alarm:true,mana:90,health:90,gap:190};
+const ORDERS={turns:{R:"KKT",RC:"KKT",O:"JT",OC:"JT"},single:{R:"HJHJHJS",RC:"HJHJCHJHJS",O:"JJS",OC:"JJCJJS"}};
 const SLOT={H:"Holy Strike",S:"Holy Shield",C:"Consecration"},isSeal=n=>n.startsWith("Seal of ");
 function makeGame(set){
- const g={now:0,fight:false,range:"melee",cd:{},gcd:0,seal:null,sealEnd:0,mode:"R",pos:0,step:0,lead:set.lead,used:false,jtries:0,consecrate:false,offtank:false,log:[],lost:0,fought:0,
+ const g={now:0,fight:false,range:"melee",cd:{},gcd:0,seal:null,sealEnd:0,mode:"R",at:{},step:0,lead:set.lead,jtries:0,consecrate:false,offtank:false,log:[],lost:0,fought:0,
   // what the addon believes, which can be wrong
   shown:false,shownEnd:0,failing:0,gone:0,lastPress:-9,alarm:false,onCast:null};
- const line=()=>g.mode==="R"?[SEALS.R,"Judgement"]:[SEALS[g.mode],...Array(Math.max(1,set.strikes|0)).fill("Holy Strike")];
- g.due=()=>line()[g.pos%line().length];
+ // What a letter stands for: one spell, or a small sequence. The game remembers the place in each sequence
+ // and only moves on when that spell is cast, from any key.
+ const line=c=>{const seal=SEALS[g.mode];
+  if(c==="K"&&g.mode==="R")return[seal,"Holy Strike","Judgement"];
+  if(c==="J"||c==="K")return g.mode==="R"?[seal,"Judgement"]:[seal,...Array(Math.max(1,set.strikes|0)).fill("Holy Strike")];
+  if(c==="T")return[...(g.offtank?[]:["Holy Shield"]),...(g.consecrate?["Consecration"]:[]),"Holy Strike"];
+  return[SLOT[c]]};
+ const id=c=>line(c).join("|"),spell=c=>line(c)[g.at[id(c)]||0],sealLine=()=>g.list().includes("K")?"K":"J";
+ g.due=()=>spell(sealLine());
+ g.restart=()=>{for(const k in g.at)if(isSeal(k))delete g.at[k]};
  g.up=()=>!!g.seal&&g.now<g.sealEnd;
  g.cooling=n=>Math.max((g.cd[n]||0)-g.now,n==="Judgement"?0:g.gcd-g.now,0);
  g.possible=n=>g.cooling(n)<=0&&(n!=="Judgement"||g.up())&&(isSeal(n)||n==="Consecration"||n==="Holy Shield"||g.range==="melee"||(g.range==="near"&&!/Strike/.test(n)));
@@ -114,31 +124,31 @@ function makeGame(set){
   if(isSeal(n)){g.since??=g.now;g.seal=n;g.sealEnd=g.now+30;g.shown=n;g.shownEnd=g.sealEnd}
   if(n==="Judgement"){g.seal=null;g.shown=false}
   // the game moves the sequence on for a cast from any key
-  if(g.used&&g.due()===n)g.pos=(g.pos+1)%line().length;
+  for(const k in g.at){const l=k.split("|");if(l[g.at[k]]===n)g.at[k]=(g.at[k]+1)%l.length}
   g.log.push({t:g.now,n,ok:true});if(g.onCast)g.onCast(n);return true};
  g.list=()=>{let l=set[(g.mode==="R"?"R":"O")+(g.consecrate?"C":"")]||"J";if(g.offtank)l=l.replace(/S/g,"");return l||"J"};
- const spell=c=>c==="J"?g.due():SLOT[c];
  g.next=()=>{if(g.lead>0)return g.due();
   const l=g.list();return spell(l[g.step>=l.length?0:g.step])};
  // Which spell will probably go off next: the first to be ready, and of those the most important one.
  g.predict=()=>{const due=g.due();if(g.lead>0&&due!=="Judgement")return due;
-  const order=[..."HJSC"].filter(c=>(c!=="S"||!g.offtank)&&(c!=="C"||g.consecrate)).map(spell).filter(n=>(n!=="Judgement"||g.shown&&g.range!=="far")&&(n!=="Holy Strike"||g.range==="melee"));
+  const rank=n=>n==="Holy Strike"?0:isSeal(n)||n==="Judgement"?1:n==="Holy Shield"?2:3;
+  const order=[...new Set([...g.list()].map(spell))].sort((a,b)=>rank(a)-rank(b)).filter(n=>(n!=="Judgement"||g.shown&&g.range!=="far")&&(n!=="Holy Strike"||g.range==="melee"));
   let best=null,at=1e9;for(const n of order){const t=g.cooling(n);if(t<at-.001){best=n;at=t}}return best};
  g.right=g.guessed=0;
  const go=c=>{const n=spell(c),was=g.frame,ok=go1(c);if(ok&&g.fight){g.guessed++;if(was===n)g.right++;g.frame=g.predict()}return ok};
- const go1=c=>{if(c==="J"){g.used=true;if(set.again>0&&++g.jtries>set.again){g.pos=0;g.jtries=0}}return g.cast(spell(c))};
+ const go1=c=>{if(c==="J"||c==="K"){if(set.again>0&&++g.jtries>set.again){g.restart();g.jtries=0}}g.at[id(c)]??=0;return g.cast(spell(c))};
  g.press=()=>{ // one half of a press
   g.lastPress=g.now;
-  if(g.lead>0){g.lead--;g.step=1;go("J");return}
+  if(g.lead>0){g.lead--;g.step=1;go(sealLine());return}
   const l=g.list();if(g.step>=l.length)g.step=0;go(l[g.step++])};
  g.sealKey=m=>{ // your own seal key, or "Judge"
   const n=m==="Judge"?"Judgement":SEALS[m],mode=m==="Judge"?g.mode:m;
-  if(m==="Judge"){if(g.mode==="R"){g.cast(n);return}const did=g.cast(n);g.fresh(mode);return did}
-  if(g.used||g.mode!==mode){g.fresh(mode);g.used=true}else g.lead=set.keyLead;
+  if(m==="Judge"){if(g.mode==="R"){g.cast(n);if(sealLine()==="K")g.restart();return}const did=g.cast(n);g.fresh(mode);return did}
+  if(Object.keys(g.at).some(isSeal)||g.mode!==mode){g.fresh(mode);g.at[id(sealLine())]=0}else g.lead=set.keyLead;
   g.cast(n)};
- g.fresh=mode=>{g.mode=mode;g.pos=0;g.step=0;g.used=false;g.lead=set.keyLead;g.jtries=0};
+ g.fresh=mode=>{g.mode=mode;g.restart();g.step=0;g.lead=set.keyLead;g.jtries=0};
  g.start=()=>{g.fight=true;g.lead=set.lead;g.from=g.now;g.lost=0;g.fought=0;g.sealed=0;g.since??=g.now;g.right=g.guessed=0;g.trim=[];g.log=[]};
- g.stop=()=>{g.fight=false;g.pos=0;g.used=false;g.shown=g.up()?g.seal:false;g.shownEnd=g.sealEnd};
+ g.stop=()=>{g.fight=false;g.at={};g.shown=g.up()?g.seal:false;g.shownEnd=g.sealEnd};
  g.openLog=[];g.sealLog=[];g.sealed=0;
  g.tick=dt=>{
   g.now+=dt;
@@ -151,7 +161,7 @@ function makeGame(set){
   if(g.up()){g.since??=g.now-dt;const e=g.sealLog.at(-1);if(e&&e[2]===g.seal&&g.now-dt-e[1]<.005)e[1]=g.now;else g.sealLog.push([g.now-dt,g.now,g.seal])
    if(g.sealLog.length>500)g.sealLog.splice(0,250)}
   // an opening: no global cooldown, and a spell of the attack key is ready
-  const want=[due,"Holy Strike",...(g.offtank?[]:["Holy Shield"]),...(g.consecrate?["Consecration"]:[])];
+  const want=[...(!g.up()?[SEALS[g.mode]]:g.mode==="R"?["Judgement"]:[]),"Holy Strike",...(g.offtank?[]:["Holy Shield"]),...(g.consecrate?["Consecration"]:[])];
   g.open=g.now-dt>=g.gcd-1e-9&&want.some(g.possible);
   if(g.open&&g.since!=null){const e=g.openLog.at(-1);if(e&&g.now-dt-e[1]<.005)e[1]=g.now;else g.openLog.push([g.now-dt,g.now]);if(g.openLog.length>500)g.openLog.splice(0,250)}
   if(g.fight){g.fought+=dt;
@@ -164,7 +174,7 @@ function makeGame(set){
 <script>
 const $=id=>document.getElementById(id);
 const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem("pb-"+k));localStorage.setItem("pb-"+k,JSON.stringify(v))}catch{return null}};
-const set=Object.assign({},DEFAULTS,store("set")||{});delete set.tries;delete set.all;if(typeof set.frame==="boolean")set.frame=set.frame?"next":"off";
+const set=Object.assign({},DEFAULTS,store("set")||{});if(!set.v){set.v=2;if(["R","RC","O","OC"].every(k=>set[k]===ORDERS.single[k]))Object.assign(set,ORDERS.turns)}delete set.tries;delete set.all;if(typeof set.frame==="boolean")set.frame=set.frame?"next":"off";
 let g=makeGame(set);
 const ACTIONS=[["attack","Attack","E"],["role","Holy Shield on / off","Alt+Shift+E"],["cons","Consecration on / off","Alt+Shift+Q"],["Judge","Judgement","Q"],
  ["R","Seal of Righteousness","1"],["W","Seal of Wisdom","2"],["L","Seal of Light","3"],["C","Seal of the Crusader","4"],["J","Seal of Justice","5"],["M","Seal of Command","6"],
@@ -211,8 +221,10 @@ document.addEventListener("click",e=>{if(e.target.closest("button"))document.act
 
 for(const el of document.querySelectorAll("[data-s]")){const k=el.dataset.s,box=el.type==="checkbox";const show=()=>box?el.checked=set[k]:el.value=set[k];show();
  el.addEventListener("input",()=>{let v=box?el.checked:el.value;if(el.type==="number"||el.type==="range"){v=Number(v);if(!Number.isFinite(v)||el.value==="")return;v=Math.min(Number(el.max),Math.max(Number(el.min),v))}
-  if(el.type==="text"){v=v.toUpperCase().replace(/[^HJSC]/g,"");if(!v)return}set[k]=v;store("set",set);if(k==="strikes")g.pos=0});
+  if(el.type==="text"){v=v.toUpperCase().replace(/[^HJSCKT]/g,"");if(!v)return}set[k]=v;store("set",set);if(k==="strikes")g.at={};if("R RC O OC".split(" ").includes(k))showOrder()});
  el.addEventListener("change",()=>{show();if(el.tagName==="SELECT"||box||el.type==="range")el.blur()})}
+function showOrder(){$("order").value=Object.keys(ORDERS).find(o=>Object.keys(ORDERS[o]).every(k=>ORDERS[o][k]===set[k]))||"own"}
+$("order").onchange=e=>{const o=ORDERS[e.target.value];if(o){Object.assign(set,o);for(const k in o)document.querySelector(`[data-s="${k}"]`).value=o[k];store("set",set)}else showOrder();e.target.blur()};showOrder();
 $("range").onchange=e=>{g.range=e.target.value;e.target.blur()};
 $("fight").onclick=toggleFight;$("dispel").onclick=()=>{g.seal=null;if(!g.fight)g.shown=false};
 let auto=0,autoUp=0;$("auto").onclick=()=>{auto=auto?0:g.now||.001;autoUp=0;$("auto").classList.toggle("on",!!auto)};
