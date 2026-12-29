@@ -80,6 +80,7 @@ canvas{width:100%;height:150px;display:block}
  <section><h2>Look</h2>
   <div class="set"><span>Zoom</span><input type="range" min="1" max="3.4" step=".1" data-s="zoom"></div>
   <div class="set"><label for="l1">Small icons</label><input id="l1" type="checkbox" data-s="row"></div>
+  <div class="set"><label for="l6">Grey small icons on the global cooldown</label><input id="l6" type="checkbox" data-s="gcdGray"></div>
   <div class="set"><label for="l2">Cooldown numbers</label><input id="l2" type="checkbox" data-s="numbers"></div>
   <div class="set"><label for="l3">Frame on the next spell</label><input id="l3" type="checkbox" data-s="frame"></div>
   <div class="set"><label for="l4">Seal suggestions</label><input id="l4" type="checkbox" data-s="hints"></div>
@@ -97,7 +98,7 @@ canvas{width:100%;height:150px;display:block}
 // A small copy of the game's rules and the addon's logic (PaladinButton.lua). Times in seconds.
 const SEALS={R:"Seal of Righteousness",W:"Seal of Wisdom",L:"Seal of Light",C:"Seal of the Crusader",J:"Seal of Justice",M:"Seal of Command"};
 const CD={"Holy Strike":6,"Holy Shield":10,"Judgement":8,"Consecration":8,"Crusader Strike":6,"Exorcism":15,"Hammer of Wrath":6};
-const DEFAULTS={tries:"one",up:true,all:"HJSC",R:"HJHJHJS",RC:"HJHJCHJHJS",O:"JJS",OC:"JJCJJS",lead:16,keyLead:20,strikes:3,again:0,zoom:2.6,row:true,numbers:true,frame:true,hints:true,alarm:true,mana:90,health:90,gap:190};
+const DEFAULTS={tries:"one",up:true,all:"HJSC",R:"HJHJHJS",RC:"HJHJCHJHJS",O:"JJS",OC:"JJCJJS",lead:16,keyLead:20,strikes:3,again:0,zoom:2.6,row:true,gcdGray:true,numbers:true,frame:true,hints:true,alarm:true,mana:90,health:90,gap:190};
 const SLOT={H:"Holy Strike",S:"Holy Shield",C:"Consecration"},isSeal=n=>n.startsWith("Seal of ");
 function makeGame(set){
  const g={now:0,fight:false,range:"melee",cd:{},gcd:0,seal:null,sealEnd:0,mode:"R",pos:0,step:0,lead:set.lead,used:false,jtries:0,consecrate:false,offtank:false,log:[],lost:0,fought:0,
@@ -224,7 +225,7 @@ function draw(dt){
  const n=g.next(),mark=n&&g.possible(n)?(isSeal(n)?"seal":n):null;
  icon(cell.seal.icon,SEALS[m]);
  for(const k of CELLS){const x=cell[k],off=k==="Holy Shield"&&g.offtank||k==="Consecration"&&!g.consecrate;
-  x.off.textContent=off?"OFF":"";x.icon.classList.toggle("gray",off);
+  x.off.textContent=off?"OFF":"";x.icon.classList.toggle("gray",off||set.gcdGray&&k!=="Judgement"&&g.gcd>t);
   x.icon.style.opacity=off?.3:k==="seal"?(isSeal(due)?1:.3):k==="Judgement"&&m!=="R"?.3:1;
   x.back.style.background=off?rgb(MISSING):k==="Consecration"?"rgb(217,128,51)":"#000";
   const cd=(g.cd[k]||0)-t;x.sw.style.background=k==="seal"?"none":sweepCss(cd,CD[k],.72);x.cd.textContent=set.numbers&&k!=="seal"&&cd>0?Math.ceil(cd):"";
