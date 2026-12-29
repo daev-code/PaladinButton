@@ -110,28 +110,115 @@ local function writeMacros()
 end
 
 --------------------------------------------------------------------------------
--- What's on the screen: the chosen seal, and small icons at the sides when another one would help
+-- What's on the screen: the chosen seal and how long it lasts, the button's spells with their
+-- cooldowns, and small icons at the sides when another seal would help
 --------------------------------------------------------------------------------
 
-main:SetSize(40, 40)
+local SIZE, SMALL = 44, 21
+local SEAL_TIME, IDLE_ALPHA = 30, .35
+local COLORS = { R = { .86, .68, .34 }, W = { .38, .56, .84 }, L = { .80, .80, .62 } }
+local MISSING, NEUTRAL = { .60, .27, .24 }, { .28, .28, .28 }
+local SCALES = { small = .85, large = 1.25 }
+
+main:SetSize(SIZE, SIZE)
 main:SetPoint("CENTER", 0, -180)
 main:SetMovable(true)
 main:SetClampedToScreen(true)
-local edge = main:CreateTexture(nil, "BACKGROUND")
-edge:SetPoint("TOPLEFT", -1, 1)
-edge:SetPoint("BOTTOMRIGHT", 1, -1)
-edge:SetColorTexture(0, 0, 0, .7)
 
-local function spellIcon(size)
-	local t = main:CreateTexture(nil, "ARTWORK")
+-- Everything visible is on this frame. It isn't secure, so it can change in combat.
+local view = CreateFrame("Frame", nil, main)
+view:SetAllPoints()
+
+local function rectangle(parent, layer, around, out, r, g, b, a)
+	local t = parent:CreateTexture(nil, "BACKGROUND", nil, layer)
+	t:SetPoint("TOPLEFT", around, "TOPLEFT", -out, out)
+	t:SetPoint("BOTTOMRIGHT", around, "BOTTOMRIGHT", out, -out)
+	t:SetColorTexture(r, g, b, a)
+	return t
+end
+local function spellIcon(parent, size)
+	local t = parent:CreateTexture(nil, "ARTWORK")
 	t:SetSize(size, size)
 	t:SetTexCoord(.08, .92, .08, .92)
 	return t
 end
-local current, manaHint, healthHint = spellIcon(40), spellIcon(20), spellIcon(20)
+-- a white layer that lights up and fades
+local function flashOn(parent, around)
+	local t = parent:CreateTexture(nil, "OVERLAY")
+	t:SetAllPoints(around)
+	t:SetColorTexture(1, 1, 1, 1)
+	t:SetBlendMode("ADD")
+	t:SetAlpha(0)
+	return t
+end
+
+local glow = view:CreateTexture(nil, "BACKGROUND", nil, -8)
+glow:SetTexture("Interface\\AddOns\\" .. ADDON .. "\\glow")
+glow:SetBlendMode("ADD")
+glow:SetPoint("CENTER")
+glow:SetSize(SIZE * 1.9, SIZE * 1.9)
+rectangle(view, -7, view, 2, 0, 0, 0, .85)
+local edge = rectangle(view, -6, view, 1, 1, 1, 1, 1)
+rectangle(view, -5, view, 0, .05, .05, .05, 1)
+local current = spellIcon(view, SIZE)
 current:SetPoint("CENTER")
-manaHint:SetPoint("RIGHT", main, "LEFT", -4, 0)
-healthHint:SetPoint("LEFT", main, "RIGHT", 4, 0)
+local shine = view:CreateTexture(nil, "OVERLAY")
+shine:SetPoint("TOPLEFT")
+shine:SetPoint("BOTTOMRIGHT", view, "RIGHT")
+shine:SetTexture("Interface\\Buttons\\WHITE8X8")
+shine:SetGradient("VERTICAL", CreateColor(1, 1, 1, 0), CreateColor(1, 1, 1, .13))
+local mainFlash = flashOn(view, view)
+local keyText = view:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+keyText:SetPoint("TOPRIGHT", -1, -2)
+
+-- time left on the seal
+local track = CreateFrame("Frame", nil, view)
+track:SetSize(SIZE, 4)
+track:SetPoint("TOP", view, "BOTTOM", 0, -5)
+rectangle(track, -7, track, 1, 0, 0, 0, .85)
+rectangle(track, -6, track, 0, .12, .12, .12, 1)
+local fill = track:CreateTexture(nil, "ARTWORK")
+fill:SetPoint("TOPLEFT")
+fill:SetPoint("BOTTOMLEFT")
+fill:SetTexture("Interface\\Buttons\\WHITE8X8")
+
+-- the spells the button tries
+local row = CreateFrame("Frame", nil, view)
+row:SetSize(4 * SMALL + 3 * 4, SMALL)
+row:SetPoint("TOP", track, "BOTTOM", 0, -6)
+local cells, byName = {}, {}
+for i, name in ipairs({ "Holy Strike", "Holy Shield", "Judgement", "Consecration" }) do
+	local cell = CreateFrame("Frame", nil, row)
+	cell:SetSize(SMALL, SMALL)
+	cell:SetPoint("LEFT", (i - 1) * (SMALL + 4), 0)
+	rectangle(cell, -7, cell, 1, 0, 0, 0, .85)
+	cell.name = name
+	cell.icon = spellIcon(cell, SMALL)
+	cell.icon:SetPoint("CENTER")
+	cell.cooldown = CreateFrame("Cooldown", nil, cell, "CooldownFrameTemplate")
+	cell.cooldown:SetAllPoints()
+	cell.cooldown:SetDrawEdge(false)
+	cell.cooldown:SetDrawBling(false)
+	cell.cooldown:SetSwipeColor(0, 0, 0, .72)
+	cell.cooldown:SetHideCountdownNumbers(false)
+	cell.cooldown:SetMinimumCountdownDuration(2000)
+	cell.cooldown:SetCountdownFont("NumberFontNormalSmall")
+	local top = CreateFrame("Frame", nil, cell)
+	top:SetAllPoints()
+	top:SetFrameLevel(cell.cooldown:GetFrameLevel() + 2)
+	cell.flash = flashOn(top, top)
+	cells[i], byName[name] = cell, cell
+end
+
+-- The two hints breathe slowly. The game sets their visibility, "holder" only does the breathing.
+local holder = CreateFrame("Frame", nil, view)
+holder:SetAllPoints()
+local function hint(point, relative, x)
+	local icon = spellIcon(holder, SMALL)
+	icon:SetPoint(point, view, relative, x, 0)
+	return { icon = icon, back = rectangle(holder, -7, icon, 1, 0, 0, 0, .85) }
+end
+local manaHint, healthHint = hint("RIGHT", "LEFT", -7), hint("LEFT", "RIGHT", 7)
 
 -- Mana and health can be hidden from addons in combat. The game works out the visibility from these
 -- curves itself, so the hints work without the addon ever knowing the numbers.
@@ -148,30 +235,144 @@ local lowHealth, enoughHealth = curve(0, 1, .5, 0), curve(0, 0, .85, 1)
 local HINTS = { R = { "W", lowMana, "L", lowHealth }, W = { "R", enoughMana, "L", lowHealth }, L = { "W", lowMana, "R", enoughHealth } }
 local MANA = Enum.PowerType.Mana
 
+local function setHint(h, alpha)
+	h.icon:SetAlpha(alpha)
+	h.back:SetAlpha(alpha)
+end
 local function updateHints()
 	local h = HINTS[main:GetAttribute("mode")]
 	if options.noHints or UnitIsDeadOrGhost("player") then
-		manaHint:SetAlpha(0)
-		healthHint:SetAlpha(0)
+		setHint(manaHint, 0)
+		setHint(healthHint, 0)
 		return
 	end
-	manaHint:SetAlpha(UnitPowerPercent("player", MANA, false, h[2]))
-	healthHint:SetAlpha(UnitHealthPercent("player", true, h[4]))
+	setHint(manaHint, UnitPowerPercent("player", MANA, false, h[2]))
+	setHint(healthHint, UnitHealthPercent("player", true, h[4]))
+end
+
+-- The seal that's up: { name, ends }. false: none. nil: the game didn't tell.
+local active = false
+local sealTime = SEAL_TIME
+local modeOf = {}
+for mode, name in pairs(SEALS) do modeOf[name] = mode end
+local function secret(value) return issecretvalue and issecretvalue(value) end
+
+-- Outside combat the buff itself can be read, which also gives its real length.
+local ALL_SEALS = { SEALS.R, SEALS.W, SEALS.L, "Seal of the Crusader", "Seal of Justice", "Seal of Command" }
+local function readSeal()
+	if InCombatLockdown() then return end
+	active = false
+	for _, name in ipairs(ALL_SEALS) do
+		local ok, aura = pcall(C_UnitAuras.GetAuraDataBySpellName, "player", name, "HELPFUL")
+		if ok and not secret(aura) and type(aura) == "table" then
+			local ends, length = aura.expirationTime, aura.duration
+			if secret(ends) or secret(length) or type(ends) ~= "number" or type(length) ~= "number" then active = nil return end
+			if length > 0 then sealTime = length end
+			active = { name = name, ends = length > 0 and ends or math.huge }
+			return
+		end
+	end
+end
+
+local flashes = {} -- texture: strength left
+local function noteCast(spellID)
+	local name = not secret(spellID) and C_Spell.GetSpellName(spellID)
+	if secret(name) or not name then
+		if InCombatLockdown() then active = nil end
+		return
+	end
+	if name:find("^Seal of ") then
+		active = { name = name, ends = GetTime() + sealTime }
+		flashes[mainFlash] = .55
+	elseif name == "Judgement" then
+		active = false
+	end
+	if byName[name] then flashes[byName[name].flash] = .8 end
+end
+
+local function updateCooldowns()
+	for _, cell in ipairs(cells) do
+		local duration = C_Spell.GetSpellCooldownDuration(cell.name, true)
+		if duration then cell.cooldown:SetCooldownFromDurationObject(duration) else cell.cooldown:Clear() end
+	end
+end
+
+local withConsecration
+local function updateRow()
+	local mode = main:GetAttribute("mode")
+	row:SetShown(not options.noRow)
+	byName["Judgement"].icon:SetAlpha(mode == "R" and 1 or .3)
+	byName["Consecration"].icon:SetAlpha((withConsecration or IsShiftKeyDown()) and 1 or .3)
 end
 
 local function updateIcons()
 	local mode = main:GetAttribute("mode")
 	local h = HINTS[mode]
 	current:SetTexture(C_Spell.GetSpellTexture(SEALS[mode]))
-	manaHint:SetTexture(C_Spell.GetSpellTexture(SEALS[h[1]]))
-	healthHint:SetTexture(C_Spell.GetSpellTexture(SEALS[h[3]]))
+	manaHint.icon:SetTexture(C_Spell.GetSpellTexture(SEALS[h[1]]))
+	healthHint.icon:SetTexture(C_Spell.GetSpellTexture(SEALS[h[3]]))
+	for _, cell in ipairs(cells) do
+		local texture = C_Spell.GetSpellTexture(cell.name)
+		if texture then cell.icon:SetTexture(texture) end
+		cell.icon:SetDesaturated(not texture)
+	end
+	local key = GetBindingKey(ACTIONS[1][1])
+	keyText:SetText(key and GetBindingText(key, 1) or "")
 	updateHints()
+	updateRow()
+end
+
+local press, alpha = 0, 1
+local function animate(_, elapsed)
+	local now = GetTime()
+	local fighting = InCombatLockdown()
+	if active and now >= active.ends then active = false end
+
+	local color, left = NEUTRAL, 0
+	if active then
+		color = COLORS[modeOf[active.name] or ""] or { .6, .6, .6 }
+		left = math.min(1, (active.ends - now) / sealTime)
+	elseif active == nil then
+		color = COLORS[main:GetAttribute("mode")]
+	elseif fighting then
+		color = MISSING
+	end
+	edge:SetColorTexture(color[1], color[2], color[3], 1)
+	fill:SetVertexColor(color[1], color[2], color[3])
+	fill:SetWidth(math.max(.01, SIZE * left))
+	track:SetShown(active ~= nil)
+	current:SetDesaturated(active == false and fighting)
+	-- the glow beats during the seal's last seconds, and while it's missing in a fight
+	local beat = .5 + .5 * math.sin(now * 7)
+	local strength = active and (active.ends - now > 5 and .45 or .2 + .5 * beat) or active == false and fighting and .15 + .4 * beat or 0
+	glow:SetVertexColor(color[1], color[2], color[3])
+	glow:SetAlpha(strength)
+
+	for texture, strong in pairs(flashes) do
+		strong = strong - elapsed * 2
+		texture:SetAlpha(math.max(0, strong))
+		flashes[texture] = strong > 0 and strong or nil
+	end
+	-- the icon gives way when pressed
+	press = math.max(0, press - elapsed * 7)
+	local size = SIZE - 5 * press
+	current:SetSize(size, size)
+	holder:SetAlpha(.7 + .3 * math.sin(now * 3))
+
+	local wanted = options.hidden and 0
+		or (options.noFade or fighting or UnitExists("target") or main:IsMouseOver() or main:GetAttribute("setup")) and 1 or IDLE_ALPHA
+	if alpha ~= wanted then
+		local step = elapsed * 4
+		alpha = alpha < wanted and math.min(wanted, alpha + step) or math.max(wanted, alpha - step)
+	end
+	main:SetAlpha(alpha)
 end
 
 local function updateShown()
 	if InCombatLockdown() then return end
-	main:SetAlpha(options.hidden and 0 or 1)
 	main:EnableMouse(not options.hidden)
+	main:SetScale(SCALES[options.size] or 1)
+	updateRow()
 end
 
 --------------------------------------------------------------------------------
@@ -183,8 +384,9 @@ local rows = {}
 
 local HELP = "Keep pressing the attack key. Each press tries one spell: seal or Judgement, Holy Strike, Holy Shield. After a Judgement it puts the seal up again.\n\n"
 	.. "With Wisdom or Light it doesn't judge, so the seal stays up.\n\n"
-	.. "The big icon is the seal you chose. A small icon on the left means your mana suggests another seal (Wisdom under 25%, back at 40%). One on the right is about your health (Light under 50%, back at 85%).\n\n"
-	.. "It can't see your buffs. If the seal ran out and nothing gets judged, press the seal key twice.\n\n"
+	.. "The big icon is the seal you chose, and the bar under it is the time left on your seal. A grey icon with a dull red edge means no seal is up. The row below shows the cooldowns, and a spell lights up when it's cast.\n\n"
+	.. "A small icon on the left means your mana suggests another seal (Wisdom under 25%, back at 40%). One on the right is about your health (Light under 50%, back at 85%).\n\n"
+	.. "The attack key itself can't see your seal. If it ran out and nothing gets judged, press the seal key twice.\n\n"
 	.. "Consecration also hits enemies under crowd control: only hold Shift when none are near.\n\n"
 	.. "While this window is open the button doesn't cast, and you can drag it."
 
@@ -249,6 +451,7 @@ local function keyPressed(_, key)
 	end
 	SaveBindings(GetCurrentBindingSet())
 	listen(nil)
+	updateIcons()
 end
 
 local function button(parent, width, text, onClick)
@@ -262,7 +465,7 @@ end
 local function createWindow()
 	window = CreateFrame("Frame", "PaladinButtonFrame", UIParent, "BackdropTemplate")
 	window:Hide()
-	window:SetSize(400, 468)
+	window:SetSize(400, 540)
 	window:SetPoint("CENTER", 0, 60)
 	window:SetFrameStrata("DIALOG")
 	window:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
@@ -291,6 +494,7 @@ local function createWindow()
 			if click == "RightButton" then
 				for _, old in ipairs({ GetBindingKey(action[1]) }) do SetBinding(old, nil) end
 				SaveBindings(GetCurrentBindingSet())
+				updateIcons()
 				return listen(nil)
 			end
 			listen(i)
@@ -301,7 +505,7 @@ local function createWindow()
 		rows[i] = b
 	end
 
-	local function option(x, name, on, off, tip, after)
+	local function option(x, y, name, on, off, tip, after)
 		local b
 		b = button(window, 122, "", function()
 			if InCombatLockdown() then return say("Not possible in combat.") end
@@ -310,15 +514,27 @@ local function createWindow()
 			after()
 		end)
 		b:SetText(options[name] and off or on)
-		b:SetPoint("TOPLEFT", x, -152)
+		b:SetPoint("TOPLEFT", x, y)
 		tooltip(b, tip)
 	end
-	option(12, "hidden", "Hide button", "Show button", "Hides the button on the screen. The keys keep working.", updateShown)
-	option(139, "noHints", "Hide hints", "Show hints", "The small icons that suggest another seal because of your mana or health.", updateHints)
-	option(266, "noTooltips", "Hide tooltips", "Show tooltips", "Explanations like this one.", function() GameTooltip:Hide() end)
+	option(12, -152, "hidden", "Hide button", "Show button", "Hides the button on the screen. The keys keep working.", updateShown)
+	option(139, -152, "noHints", "Hide hints", "Show hints", "The small icons that suggest another seal because of your mana or health.", updateHints)
+	option(266, -152, "noTooltips", "Hide tooltips", "Show tooltips", "Explanations like this one.", function() GameTooltip:Hide() end)
+
+	option(12, -178, "noRow", "Hide cooldowns", "Show cooldowns", "The row with the button's spells and their cooldowns.", updateRow)
+	option(139, -178, "noFade", "Don't fade", "Fade when idle", "Outside combat and without a target the button fades into the background.", function() end)
+	local size
+	local NEXT, LABEL = { small = false, large = "small" }, { small = "Size: small", large = "Size: large" }
+	size = button(window, 122, LABEL[options.size] or "Size: normal", function()
+		if InCombatLockdown() then return say("Not possible in combat.") end
+		if options.size then options.size = NEXT[options.size] or nil else options.size = "large" end
+		size:SetText(LABEL[options.size] or "Size: normal")
+		updateShown()
+	end)
+	size:SetPoint("TOPLEFT", 266, -178)
 
 	local help = window:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	help:SetPoint("TOPLEFT", 12, -188)
+	help:SetPoint("TOPLEFT", 12, -214)
 	help:SetWidth(376)
 	help:SetJustifyH("LEFT")
 	help:SetText(HELP)
@@ -341,6 +557,14 @@ end
 SLASH_PALADINBUTTON1 = "/paladinbutton"
 SlashCmdList.PALADINBUTTON = toggle
 
+main:HookScript("OnClick", function(_, click)
+	if click == "RightButton" or main:GetAttribute("setup") then return end
+	press = 1
+	if withConsecration ~= (click == "Consecrate") then
+		withConsecration = click == "Consecrate"
+		updateRow()
+	end
+end)
 main:HookScript("OnMouseUp", function(_, click) if click == "RightButton" then toggle() end end)
 main:RegisterForDrag("LeftButton")
 main:SetScript("OnDragStart", function(self)
@@ -357,7 +581,7 @@ end)
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
-events:SetScript("OnEvent", function(self, event, name)
+events:SetScript("OnEvent", function(self, event, name, _, spellID)
 	if event == "ADDON_LOADED" then
 		if name ~= ADDON then return end
 		self:UnregisterEvent("ADDON_LOADED")
@@ -369,11 +593,27 @@ events:SetScript("OnEvent", function(self, event, name)
 		end
 		tooltip(main, "Paladin Button: the seal you chose. Right-click for settings and help.")
 		main:HookScript("OnAttributeChanged", function(_, attribute) if attribute == "mode" then updateIcons() end end)
-		for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do self:RegisterEvent(e) end
+		view:SetScript("OnUpdate", animate)
+		for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
+			"SPELL_UPDATE_COOLDOWN", "MODIFIER_STATE_CHANGED", "PLAYER_DEAD", "UPDATE_BINDINGS" }) do self:RegisterEvent(e) end
 		self:RegisterUnitEvent("UNIT_POWER_UPDATE", "player")
 		self:RegisterUnitEvent("UNIT_HEALTH", "player")
+		self:RegisterUnitEvent("UNIT_AURA", "player")
+		self:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
 	elseif event == "UNIT_POWER_UPDATE" or event == "UNIT_HEALTH" then
 		updateHints()
+	elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+		noteCast(spellID)
+	elseif event == "SPELL_UPDATE_COOLDOWN" then
+		updateCooldowns()
+	elseif event == "MODIFIER_STATE_CHANGED" then
+		updateRow()
+	elseif event == "UNIT_AURA" then
+		readSeal()
+	elseif event == "PLAYER_DEAD" then
+		active = false
+	elseif event == "UPDATE_BINDINGS" then
+		updateIcons()
 	elseif event == "PLAYER_REGEN_DISABLED" then
 		-- this comes just before the fight locks the buttons
 		if window then window:Hide() end
@@ -381,7 +621,15 @@ events:SetScript("OnEvent", function(self, event, name)
 		main:SetAttribute("lead", LEAD)
 	else
 		writeMacros()
+		readSeal()
 		updateIcons()
+		updateCooldowns()
 		updateShown()
 	end
 end)
+
+-- Used by the offline test only.
+if PALADINBUTTON_TEST then
+	PALADINBUTTON_TEST = { cells = byName, edge = edge, fill = fill, glow = glow, current = current, mana = manaHint, health = healthHint, track = track, row = row,
+		seal = function() return active end }
+end

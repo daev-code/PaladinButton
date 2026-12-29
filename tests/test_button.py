@@ -11,16 +11,17 @@ def run(cls="PALADIN",judgeGcd=False,unknown="",options=""):
     L=lupa.LuaRuntime(unpack_returned_tuples=True); g=L.globals()
     g.ALLOWED=L.table_from({n:True for n in allowed}); g.CLASS=cls; g.JGCD=judgeGcd; g.UNKNOWN=unknown
     L.execute(r'''
-strsub,strlen,strlower,strfind,strmatch,gsub,tinsert=string.sub,string.len,string.lower,string.find,string.match,string.gsub,table.insert
+math.huge=1/0; strsub,strlen,strlower,strfind,strmatch,gsub,tinsert=string.sub,string.len,string.lower,string.find,string.match,string.gsub,table.insert
 function strtrim(s) return (s:gsub("^%s+",""):gsub("%s+$","")) end
 function strsplit(sep,s) local r={} for p in (s..sep):gmatch("(.-)%"..sep) do r[#r+1]=p end return unpack(r) end
 now,combat,shift,enemy=0,false,false,true; log,said,frames,bindings={}, {}, {}, {}
 SECRET=setmetatable({},{__lt=function() error("compared hidden") end,__concat=function() error("joined hidden") end})
 local W={}; W.__index=function(t,k) return W[k] or (type(k)=="string" and k:match("^%u") and function() end or nil) end
 local LOCKED={SetAttribute=1,SetPoint=1,ClearAllPoints=1,EnableMouse=1,StartMoving=1,StopMovingOrSizing=1,Hide=1,Show=1,SetShown=1,SetSize=1}
+local lock
 function CreateFrame(kind,name,parent,template) local f=setmetatable({kind=kind,s={},hooks={},at={},ev={},shown=true,parent=parent,secure=template=="SecureActionButtonTemplate"},W); frames[#frames+1]=f; if name then _G[name]=f end return f end
 UIParent=CreateFrame("Frame"); UISpecialFrames={}; SlashCmdList={}; DEFAULT_CHAT_FRAME={AddMessage=function(_,m) said[#said+1]=m end}
-local function lock(f,what) if f.secure and combat and not restricted then error("BLOCKED in combat: "..what,3) end end
+function lock(f,what) if f.secure and combat and not restricted then error("BLOCKED in combat: "..what,3) end end
 function W:SetScript(k,f) self.s[k]=f end function W:HookScript(k,f) self.hooks[k]=self.hooks[k] or {}; table.insert(self.hooks[k],f) end
 function run(f,k,...) if f.s[k] then f.s[k](f,...) end for _,h in ipairs(f.hooks[k] or {}) do h(f,...) end end
 function W:RegisterEvent(e) self.ev[e]=true end function W:RegisterUnitEvent(e) self.ev[e]=true end function W:UnregisterEvent(e) self.ev[e]=nil end
@@ -34,7 +35,11 @@ function W:SetAlpha(a) assert(a~=nil); self.a=a end function W:CreateTexture() r
 function W:IsOwned() return false end
 GameTooltip=CreateFrame("GameTooltip")
 function InCombatLockdown() return combat end function UnitClass() return "x",CLASS end function IsShiftKeyDown() return shift end function IsControlKeyDown() return false end function IsAltKeyDown() return false end
-function UnitIsDeadOrGhost() return false end
+function UnitIsDeadOrGhost() return false end function GetTime() return now end function UnitExists() return enemy end function issecretvalue(v) return rawequal(v,SECRET) end
+function CreateColor(...) return {...} end PALADINBUTTON_TEST=true; auraReadable=true
+C_UnitAuras={GetAuraDataBySpellName=function(u,n) assert(u=="player"); if combat then error("restricted") end if sealUp==n:lower() and now<sealEnd then return {expirationTime=sealEnd,duration=30} end end}
+function W:SetWidth(w) self.width=w end function W:SetDesaturated(v) assert(type(v)=="boolean"); self.gray=v end function W:SetColorTexture(r,g,b,a) self.c={r,g,b} end function W:SetScale(v) lock(self,"SetScale"); self.scale=v end
+function W:SetCooldownFromDurationObject(d) self.left=d end function W:Clear() self.left=nil end function W:GetFrameLevel() return 3 end function W:IsMouseOver() return self.over or false end
 C_Timer={After=function(_,f) f() end}
 Enum={LuaCurveType={Step=1},PowerType={Mana=0},GameMode={Plunderstorm=9}}; mana,health=.9,.9
 local C={}; C.__index=C; function C:SetType() end function C:AddPoint(x,y) self[#self+1]={x,y} end
@@ -50,7 +55,8 @@ local function find(n) local base,r=n:lower():match("^(.-)%((.-)%)$"); local s=S
  -- like the client: a plain name of a ranked spell can give another rank's id
  if not base then return (RANK[s[1]] and s[1]-1 or s[1]),s,s[1] end return s[1],s,s[1] end
 C_Spell={GetSpellInfo=function(n) local _,s=find(n); return s and {spellID=s[1]} end,GetSpellSubtext=function(id) return RANK[id] or "" end,
- GetSpellIDForSpellIdentifier=function(n) return (find(n)) end,GetSpellTexture=function(n) return "tex:"..n end}
+ GetSpellIDForSpellIdentifier=function(n) return (find(n)) end,GetSpellName=function(id) for n,s in pairs(SPELLS) do if s[1]==id then return (n:gsub('(%a)(%a*)',function(a,b) return a:upper()..b end):gsub(' Of ',' of '):gsub(' The ',' the ')) end end end,
+ GetSpellCooldownDuration=function(n,noGcd) assert(noGcd==true); local e=cd[n:lower()]; if e>now then return e-now end end,GetSpellTexture=function(n) return "tex:"..n end}
 C_SpellBook={FindSpellOverrideByID=function(i) return i end,FindBaseSpellByID=function(i) return i end}
 C_Item={GetItemInfo=function() end,GetItemSpell=function() end,IsEquippableItem=function() end}; function SecureCmdItemParse(a) return a end
 C_GameRules={GetActiveGameMode=function() return 0 end}
@@ -62,7 +68,7 @@ function CastSpellByName(n)
  local offGcd=n=="judgement" and not JGCD
  if now<cd[n] or (now<gcd and not offGcd) or (n=="judgement" and (not enemy or not sealUp or now>=sealEnd)) then return end
  fire("UNIT_SPELLCAST_SENT","player","t",id,s[1])
- cd[n]=now+s[2]; if not offGcd then gcd=now+1.5 end
+ cd[n]=now+s[2]; fire("SPELL_UPDATE_COOLDOWN"); if not offGcd then gcd=now+1.5 end
  if n:find("^seal") then sealUp,sealEnd=n,now+30 elseif n=="judgement" then judged=sealUp; log[#log+1]={now,"judged "..sealUp}; sealUp=nil end
  log[#log+1]={now,n}; fire("UNIT_SPELLCAST_SUCCEEDED","player",id,s[1])
 end
@@ -120,10 +126,18 @@ print(L.execute(r'''
 fire("ADDON_LOADED","PaladinButton"); fire("PLAYER_ENTERING_WORLD"); local M,S=PaladinButtonMain,PaladinButtonSeal
 ok(M.at["seal-R"]:find("Seal of Righteousness%(Rank 8%), Judgement$") and M.at["seal-L"]:find("Seal of Light, Holy Strike%(Rank 8%)"),"ranks "..M.at["seal-R"])
 -- hints follow mana and health
-local tex={}; for _,f in ipairs(frames) do if f.kind=="Texture" and f.tex then tex[#tex+1]=f end end; local big,left,right=tex[1],tex[2],tex[3]
+local V=PALADINBUTTON_TEST; local big,left,right=V.current,V.mana.icon,V.health.icon
 local function look(m,h) mana,health=m,h; fire("UNIT_POWER_UPDATE"); return left.a,right.a end
 local a,b=look(.9,.9); ok(a==0 and b==0 and big.tex:find("Righteousness"),"no hints"); a,b=look(.2,.4); ok(a==1 and b==1 and left.tex:find("Wisdom") and right.tex:find("Light"),"low")
 combat=true; click(S); a,b=look(.3,.9); ok(big.tex:find("Wisdom") and a==0 and b==0,"in wisdom"); a=look(.5,.9); ok(a==1 and left.tex:find("Righteousness"),"enough mana"); combat=false; click(S)
+-- the seal, its time and the cooldowns are shown as they really are
+local function near(a,b) return math.abs(a-b)<.05 end; local gold=.86
+wait(1); ok(V.seal()==false and V.glow.a==0 and not V.current.gray and near(V.edge.c[1],.28),"nothing up outside a fight"); begin(); wait(.1); ok(V.current.gray and near(V.edge.c[1],.60) and V.glow.a>0,"missing in a fight")
+click(M); wait(.1); ok(V.seal().name=="Seal of Righteousness" and near(V.edge.c[1],gold) and not V.current.gray and V.fill.width>43 and V.glow.a==.45,"seal shown"); wait(15); ok(V.fill.width>20 and V.fill.width<24,"half the time "..V.fill.width)
+for _=1,3000 do click(M); wait(.05); local s=V.seal(); ok((s and s.name:lower() or nil)==(sealUp and now<sealEnd and sealUp or nil),"seal display is right") end
+CastSpellByName("Holy Shield"); wait(12); CastSpellByName("Holy Shield"); ok(V.cells["Holy Shield"].cooldown.left==10,"cooldown shown"); wait(.05); ok(V.cells["Holy Shield"].flash.a>.5,"lights up"); wait(1); ok(V.cells["Holy Shield"].flash.a==0,"and fades")
+sealUp="seal of wisdom"; sealEnd=now+100; fire("UNIT_SPELLCAST_SUCCEEDED","player","x",SECRET); wait(.1); ok(V.seal()==nil and not V.current.gray and not V.track.shown,"hidden cast: neutral"); finish(); ok(V.seal().name=="Seal of Wisdom","read from the buff after the fight"); sealUp=nil; fire("UNIT_AURA","player"); ok(V.seal()==false,"gone")
+shift=true; fire("MODIFIER_STATE_CHANGED"); ok(V.cells.Consecration.icon.a==1,"shift"); shift=false; fire("MODIFIER_STATE_CHANGED"); ok(V.cells.Consecration.icon.a==.3,"no shift"); enemy=false; wait(3); wait(3); ok(M.a==.35,"fades"); M.over=true; wait(3); ok(M.a==1,"comes back"); M.over=nil; enemy=true
 UnitPowerPercent=function() return SECRET end UnitHealthPercent=UnitPowerPercent; fire("UNIT_HEALTH"); ok(left.a==SECRET,"hidden values go straight to the game")
 -- the window
 M.hooks.OnMouseUp[1](M,"RightButton"); local win=PaladinButtonFrame; ok(win and win.shown and M.at.setup,"window"); local n=#log; click(M); ok(#log==n,"doesn't cast while the window is open")
@@ -133,11 +147,11 @@ bindings["X"]="SITORSTAND"; bindings["SHIFT-X"]="FOO"; keys[1].s.OnClick(keys[1]
 ok(bindings.X=="CLICK PaladinButtonMain:LeftButton" and keys[1].t=="X" and saves==1 and not win.keys,"key set"); ok(said[1]:find("SITORSTAND") and said[2]:find("Attack with Consecration"),"told")
 keys[1].s.OnClick(keys[1],"LeftButton"); win.s.OnKeyDown(win,"Y"); ok(bindings.X==nil and bindings.Y,"other key"); keys[1].s.OnClick(keys[1],"RightButton"); ok(bindings.Y==nil and keys[1].t=="Not set","removed")
 keys[2].s.OnClick(keys[2],"LeftButton"); win.s.OnKeyDown(win,"ESCAPE"); ok(keys[2].t=="Not set" and not win.keys,"cancelled")
-for _,f in ipairs(frames) do if f.t and f.s.OnClick and (f.t:find("^Hide") ) then local t=f.t; f.s.OnClick(f); ok(f.t:find("^Show"),t); if t=="Hide button" then ok(M.a==0 and M.mouse==false,"hidden") end f.s.OnClick(f); ok(f.t==t,"back") end end; ok(M.a==1 and M.mouse,"shown")
+for _,f in ipairs(frames) do if f.t and f.s.OnClick and (f.t:find("^Hide") ) then local t=f.t; f.s.OnClick(f); ok(f.t:find("^Show"),t); if t=="Hide button" then wait(3); ok(M.a==0 and M.mouse==false,"hidden") end if t=="Hide cooldowns" then ok(not PALADINBUTTON_TEST.row.shown,"row hidden") end f.s.OnClick(f); ok(f.t==t,"back") end end; wait(3); ok(M.a==1 and M.mouse,"shown"); for _,want in ipairs{1.25,.85,1} do for _,f in ipairs(frames) do if f.t and f.s.OnClick and tostring(f.t):find("^Size") then f.s.OnClick(f) end end; ok(M.scale==want,"size "..want) end
 begin(); ok(not win.shown and not M.at.setup,"closes when a fight starts"); SlashCmdList.PALADINBUTTON(); ok(not win.shown and said[#said]:find("combat"),"stays shut"); fire("SPELLS_CHANGED"); finish(); ok(InCombatLockdown()==false,"")
 return "window and hints: "..checks.." checks" '''))
 L=run(unknown="holy shield",options='{place={"TOP","TOP",3,4},hidden=true}')
-print(L.execute(r'''fire("ADDON_LOADED","PaladinButton"); fire("PLAYER_ENTERING_WORLD"); ok(PaladinButtonMain.p[1]=="TOP" and PaladinButtonMain.a==0,"saved"); begin(); spam(60); ok(count("holy strike")>=9 and count("judgement")>=5,"without Holy Shield"); return "saved settings, no Holy Shield: ok"'''))
+print(L.execute(r'''fire("ADDON_LOADED","PaladinButton"); fire("PLAYER_ENTERING_WORLD"); ok(PaladinButtonMain.p[1]=="TOP" and (wait(1) or PaladinButtonMain.a==0),"saved"); begin(); spam(60); ok(count("holy strike")>=9 and count("judgement")>=5,"without Holy Shield"); return "saved settings, no Holy Shield: ok"'''))
 L=run(cls="ROGUE"); print(L.execute('return PaladinButtonMain==nil and "other classes: nothing happens" or error("made")'))
 names={b.get("name") for b in ET.parse(addon/"Bindings.xml").getroot()}
 assert names==set(re.findall(r'\{ "(CLICK \w+:\w+)"',code)),"bindings differ"

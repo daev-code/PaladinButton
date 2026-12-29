@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Paladin Button
 ## Notes: One attack button for paladin tanks: Holy Strike, Holy Shield and Judgement in turn, and it keeps the seal you choose up. Right-click the button or type /paladinbutton for settings and help.
-## Version: 1.1.0
+## Version: 1.2.0
 ## SavedVariablesPerCharacter: PaladinButtonOptions
 ## IconTexture: Interface\Icons\Ability_ThunderBolt
 
