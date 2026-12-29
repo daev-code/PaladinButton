@@ -278,7 +278,7 @@ local function markerOn(parent, around, out)
 	f:SetAlpha(0)
 	return f
 end
-local markers = { seal = markerOn(view, view, 3) } -- spell name, or "seal" for the big icon
+local markers = {} -- by spell name, or "seal"
 
 -- time left on the seal
 local track = CreateFrame("Frame", nil, view)
@@ -293,10 +293,10 @@ fill:SetTexture("Interface\\Buttons\\WHITE8X8")
 
 -- the spells the button tries
 local row = CreateFrame("Frame", nil, view)
-row:SetSize(4 * SMALL + 3 * 4, SMALL)
+row:SetSize(5 * SMALL + 4 * 4, SMALL)
 row:SetPoint("TOP", track, "BOTTOM", 0, -6)
 local cells, byName = {}, {}
-for i, name in ipairs({ "Holy Strike", "Holy Shield", "Judgement", "Consecration" }) do
+for i, name in ipairs({ "seal", "Holy Strike", "Holy Shield", "Judgement", "Consecration" }) do
 	local cell = CreateFrame("Frame", nil, row)
 	cell:SetSize(SMALL, SMALL)
 	cell:SetPoint("LEFT", (i - 1) * (SMALL + 4), 0)
@@ -325,10 +325,10 @@ end
 
 -- The click areas on the Holy Shield and Consecration icons. They're secure, so they're placed from the main button: anything they
 -- were anchored to would be locked in combat too.
-local AREAS = { [role] = 1, [consecrate] = 3 } -- icons to the left of it
+local AREAS = { [role] = 2, [consecrate] = 4 } -- icons to the left of it
 for area, before in pairs(AREAS) do
 	area:SetSize(SMALL, SMALL)
-	area:SetPoint("TOPLEFT", main, "BOTTOM", before * (SMALL + 4) - (4 * SMALL + 3 * 4) / 2, -15)
+	area:SetPoint("TOPLEFT", main, "BOTTOM", before * (SMALL + 4) - (5 * SMALL + 4 * 4) / 2, -15)
 end
 
 -- The two hints breathe slowly. The game sets their visibility, "holder" only does the breathing.
@@ -405,6 +405,7 @@ local function noteCast(spellID)
 	if name:find("^Seal of ") then
 		active = { name = name, ends = GetTime() + sealTime }
 		flashes[mainFlash] = .55
+		flashes[byName.seal.flash] = .8
 		-- a seal clicked on the bar counts too, outside combat
 		if modeOf[name] and not InCombatLockdown() and main:GetAttribute("mode") ~= modeOf[name] then
 			main:SetAttribute("variant", main:GetAttribute("variant") + 1)
@@ -416,11 +417,35 @@ local function noteCast(spellID)
 	if byName[name] then flashes[byName[name].flash] = .8 end
 end
 
+-- TEMPORARY: writes down what was really cast, to compare the server with the simulated fights.
+local note
+local function log(spellID)
+	options.log = options.log or {}
+	local hiddenID = secret(spellID)
+	local name = not hiddenID and C_Spell.GetSpellName(spellID)
+	local entry = { t = math.floor(GetTime() * 10) / 10, id = hiddenID and "hidden" or spellID, name = not secret(name) and name or nil,
+		fight = InCombatLockdown(), mode = main:GetAttribute("mode"), before = note() }
+	local place = #options.log + 1
+	if place > 300 then return end
+	options.log[place] = entry
+	C_Timer.After(.4, function()
+		entry.after = note()
+		local up = {}
+		for _, sealName in pairs(SEALS) do
+			local ok, aura = pcall(C_UnitAuras.GetAuraDataBySpellName, "player", sealName, "HELPFUL")
+			if not ok then up[#up + 1] = "error" break
+			elseif secret(aura) then up[#up + 1] = "hidden" break
+			elseif aura then up[#up + 1] = sealName end
+		end
+		entry.buff = table.concat(up, ",")
+	end)
+end
+
 local function updateCooldowns()
 	local gcd = C_Spell.GetSpellCooldownDuration(SEALS.R, false)
 	if gcd then sweep:SetCooldownFromDurationObject(gcd) else sweep:Clear() end
-	for _, cell in ipairs(cells) do
-		local duration = C_Spell.GetSpellCooldownDuration(cell.name, true)
+	for i, cell in ipairs(cells) do
+		local duration = i > 1 and C_Spell.GetSpellCooldownDuration(cell.name, true)
 		if duration then cell.cooldown:SetCooldownFromDurationObject(duration) else cell.cooldown:Clear() end
 	end
 end
@@ -450,6 +475,7 @@ local function updateIcons()
 	current:SetTexture(C_Spell.GetSpellTexture(SEALS[mode]))
 	manaHint.icon:SetTexture(C_Spell.GetSpellTexture(SEALS[h[1]]))
 	healthHint.icon:SetTexture(C_Spell.GetSpellTexture(SEALS[h[3]]))
+	byName.seal.name = SEALS[mode]
 	for _, cell in ipairs(cells) do
 		local texture = C_Spell.GetSpellTexture(cell.name)
 		if texture then cell.icon:SetTexture(texture) end
@@ -460,6 +486,20 @@ local function updateIcons()
 	updateHints()
 	updateRow()
 end
+
+-- Where the seal line is: "seal", "Judgement" or "Holy Strike".
+local function inSequence()
+	-- the game knows where its sequence is
+	local sequence = main:GetAttribute("seal-" .. main:GetAttribute("mode"))
+	if not sequence then return end
+	sequence = sequence:gsub("^/castsequence ", ""):gsub("#", tostring(9000 + main:GetAttribute("variant")))
+	local _, _, spell = QueryCastSequence(sequence)
+	if secret(spell) or type(spell) ~= "string" then return end
+	if spell:find("^seal of ") then return "seal" end
+	return spell:find("^holy strike") and "Holy Strike" or spell:find("^judgement") and "Judgement" or nil
+end
+
+note = inSequence
 
 -- What the next press tries: the same steps as the secure code above, only looking.
 local SLOTS = { H = "Holy Strike", S = "Holy Shield", C = "Consecration" }
@@ -474,14 +514,7 @@ local function nextSpell()
 		slot = list:sub(step, step)
 	end
 	if slot ~= "J" then return SLOTS[slot] end
-	-- the game knows where its sequence is
-	local sequence = main:GetAttribute("seal-" .. mode)
-	if not sequence then return end
-	sequence = sequence:gsub("^/castsequence ", ""):gsub("#", tostring(9000 + main:GetAttribute("variant")))
-	local _, _, spell = QueryCastSequence(sequence)
-	if secret(spell) or type(spell) ~= "string" then return end
-	if spell:find("^seal of ") then return "seal" end
-	return spell:find("^holy strike") and "Holy Strike" or spell:find("^judgement") and "Judgement" or nil
+	return inSequence()
 end
 
 -- The whoosh of a holy spell that fails. The button tries spells that aren't ready on purpose, so it
@@ -557,6 +590,7 @@ local function animate(_, elapsed)
 		flashes[texture] = strong > 0 and strong or nil
 	end
 	local coming = nextSpell()
+	byName.seal.icon:SetAlpha(inSequence() == "seal" and 1 or .3) -- bright while the seal is due
 	local aim = coming and (isReady(coming == "seal" and SEALS[main:GetAttribute("mode")] or coming) and 1 or WAITING)
 	for name, marker in pairs(markers) do
 		local shown = marker.strength or 0
@@ -606,7 +640,7 @@ local rows = {}
 local HELP = "Keep pressing the attack key. Each press tries one spell: seal or Judgement, Holy Strike, Holy Shield, and Consecration if it's on.\n\n"
 	.. "Your own seal keys work as before, and the attack key then keeps that seal up. It only judges Righteousness by itself. Judge the others with your Judgement key; the attack key puts the seal up again. In a fight this needs the keys, not a click on the bar.\n\n"
 	.. "The big icon is your seal, and the bar under it is the time left. A grey icon with a dull red edge means no seal is up: press its key again. OT means Holy Shield is off.\n\n"
-	.. "The bright frame is what the next press tries; on the big icon that means the seal. It's dim while that spell isn't ready. The dark sweep is the global cooldown.\n\n"
+	.. "The first small icon is the seal: bright when it's due, dark while it's up. The bright frame is what the next press tries. It's dim while that spell isn't ready. The dark sweep is the global cooldown.\n\n"
 	.. "A small icon on the left suggests another seal because of your mana (Wisdom under 25%, back at 40%), one on the right because of your health (Light under 50%, back at 85%).\n\n"
 	.. "Consecration breaks crowd control. Its icon is lit while it's on, and it stays on until you turn it off.\n\n"
 	.. "While this window is open the button doesn't cast, and you can drag it."
@@ -881,6 +915,7 @@ events:SetScript("OnEvent", function(self, event, name, _, spellID)
 		updateHints()
 	elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
 		noteCast(spellID)
+		log(spellID)
 	elseif event == "SPELL_UPDATE_COOLDOWN" then
 		updateCooldowns()
 	elseif event == "UNIT_AURA" then
