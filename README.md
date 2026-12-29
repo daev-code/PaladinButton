@@ -1,20 +1,71 @@
 # Paladin Button
 
-One attack key for paladin tanks on the Forever client with Turtle-style classes (Holy Strike; Judgement uses up the seal).
+One attack key for paladin tanks. Keep pressing it: it puts your seal up and casts Holy
+Strike, Judgement, Holy Shield and, if you want, Consecration. For the WoW Forever client
+(Interface 16001) with classes where paladins have Holy Strike and Judgement uses up the seal.
 
-- **Attack:** every press tries two spells, one when the key goes down and one when it comes up. They come from two short lists that each move on when their spell was cast: seal, Holy Strike, Judgement; and Holy Shield with Holy Strikes. Holy Strike comes first. While it's on, Consecration gets every third try, and the first free moment after the pull or after switching it on.
-- **Smart start:** just before a fight the addon can still see the seal and the cooldowns. With a seal that's still up you start with Holy Strike and Judgement, otherwise with the seal and then Holy Strike.
-- **Your own seal keys:** they cast the seal as always, and the attack key then keeps that one up. It only judges Righteousness by itself. Judge the others with your own Judgement key; the attack key puts the seal up again. That key casts a list of its own (Judgement, seal), so the addon knows when a seal was really used up. The addon finds these keys on the action bars and redirects them to its own button, so in a fight a click on the bar doesn't count.
-- **Consecration on / off** and **Holy Shield on / off** (off-tanking): what the attack key includes. Both stay as you set them.
+## Getting started
 
-Addons can't choose spells by mana, health or buffs in combat. Small icons at the button's sides suggest another seal instead.
+1. Right-click the button on your screen, or type `/paladinbutton`.
+2. Set a key for **Attack**.
+3. Put your seals and Judgement on action bar buttons that have a key. The addon finds those
+   keys by itself and lists them in the window.
 
-The button shows the seal and its time left, the cooldowns, the global cooldown, and a white frame around the spell that will probably go off next. The small icons are grey during the global cooldown. The first small icon is the seal, bright when it's due. Without a seal in a fight it turns grey with a dull red edge. If the seal ran out or was dispelled before it was judged, the attack key can't put it up again by itself; the icon then turns red and says SEAL: press your seal key once. It fades when idle.
+## Keys
 
-Right-click the button or type `/paladinbutton` for keys, settings and help. Install: copy the `PaladinButton` folder to `Interface/AddOns`.
+| Key | Does |
+|---|---|
+| Attack | Keep pressing it. Each press tries two spells, one when the key goes down and one when it comes up. Holy Strike comes first |
+| Consecration on / off | Whether the attack key also casts Consecration. It breaks crowd control |
+| Holy Shield on / off | Whether the attack key also casts Holy Shield. Off is for off-tanking |
+| Your own seal keys | Cast the seal as always. From then on the attack key keeps that one up |
+| Your own Judgement key | Judges any seal. The attack key then puts the seal up again |
 
-Test (simulated fights with the client's own cast sequence code; needs Python with lupa and Blizzard's UI source):
+Both switches stay as you set them, also after a fight. You can click the Holy Shield and
+Consecration icons too.
 
-    python -I tests/test_button.py PaladinButton <ui source>/Interface/AddOns
+The attack key only judges Seal of Righteousness by itself. In a fight, use your seal and
+Judgement *keys*: a click on the action bar isn't noticed.
 
-Mockup: open `mockup/index.html` in a browser to try the keys, the order of the spells and the look without the game. It has its own copy of the rules, so change it together with the addon.
+With a seal already up when you pull, you start with Holy Strike and Judgement. Without one you
+start with the seal.
+
+## The button
+
+- **Big icon:** your seal. The bar below it is the time left, and the dark sweep is the global
+  cooldown. A grey icon with a dull red edge means no seal is up.
+- **Red with `SEAL`:** the seal is gone and the attack key can't put it up by itself. Press your
+  seal key once.
+- **`OT`:** Holy Shield is off.
+- **Small icons:** the seal, Holy Strike, Holy Shield, Judgement and Consecration with their
+  cooldowns. The seal is bright when it's due. They're grey during the global cooldown.
+- **White frame:** the spell that will probably go off next.
+- **Icon on the left:** another seal would help your mana (Wisdom below 25%, back at 40%).
+- **Icon on the right:** another seal would help your health (Light below 50%, back at 85%).
+
+The game doesn't let addons choose spells by mana, health or buffs in a fight, so these icons
+only suggest. You choose the seal.
+
+## Settings
+
+Right-click the button or type `/paladinbutton`. While the window is open the button doesn't
+cast, and you can drag it. The window closes when a fight starts.
+
+| Setting | Default | What it does |
+|---|---|---|
+| Hide button | Shown | Hides it from the screen. The keys keep working |
+| Hide hints | Shown | The icons that suggest another seal |
+| Hide tooltips | Shown | The explanations when you hover |
+| Hide cooldowns | Shown | The row of small icons |
+| Don't fade | Fades | Outside combat and without a target the button fades |
+| Size | Normal | Small, normal or large |
+| Show cast errors | Hidden | The "not ready yet" message after pressing the attack key, and the sound of a holy spell that fails. That sound is muted for everyone near you too |
+
+Settings are saved per character. On other classes the addon does nothing.
+
+## Install
+
+Download the repo and copy the `PaladinButton` folder inside it to `Interface\AddOns`.
+
+How it works inside is in [AGENTS.md](AGENTS.md), and how to help is in
+[CONTRIBUTING.md](CONTRIBUTING.md).
