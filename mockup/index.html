@@ -45,7 +45,7 @@ input[type=range]{accent-color:var(--gold);width:120px}input[type=checkbox]{acce
 .k{display:flex;gap:8px;align-items:center;text-align:left;padding:5px 8px}
 .k b{flex:none;min-width:84px;text-align:center;background:#15181a;border:1px solid #4a5156;border-radius:4px;padding:1px 6px;font-weight:600;font-size:12.5px}
 .k.hit{background:#4a3d22;border-color:var(--gold)}
-canvas{width:100%;height:172px;display:block}
+canvas{width:100%;height:182px;display:block}
 #stats{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:8px;font-variant-numeric:tabular-nums}#stats b{color:var(--gold)}
 @media(max-width:900px){main{grid-template-columns:1fr}}
 </style></head><body>
@@ -59,7 +59,7 @@ canvas{width:100%;height:172px;display:block}
   <div id="pb"><i id="glow"></i><i id="rim"></i><i id="edge"></i><div id="big" class="icon fill"></div><i id="sweep" class="fill"></i><div id="alarm"><span>SEAL</span></div><i id="flash" class="white"></i><span id="key" class="num"></span><span id="ot" class="num"></span>
    <div id="track"><i id="left"></i></div><div id="row"></div><div id="hm" class="hint icon"></div><div id="hh" class="hint icon"></div></div>
   <div id="last">Press your attack key</div></section>
- <section><h2>Last 20 seconds</h2><canvas id="time"></canvas><div id="stats"></div><p class="note">The top row is the seal: its colour while one was up, dark red while none was, and the share of these 20 seconds. The other blocks are casts, small ticks are tries that weren't ready. The red line at the bottom marks time when a spell was ready but nothing was cast.</p></section>
+ <section><h2>Last 20 seconds</h2><canvas id="time"></canvas><div id="stats"></div><p class="note">The top row is the seal: its colour while one was up, dark red while none was, and the share of these 20 seconds. The other blocks are casts, small ticks are tries that weren't ready. Opening is time when E could have cast something: no global cooldown, and at least one of its spells ready. "Time lost" is the share of the fight with an opening.</p></section>
  <section><h2>Keys</h2><div id="keys"></div><p class="note">Press them on your keyboard. Click one to change it.</p></section>
 </div>
 <div class="col">
@@ -137,9 +137,9 @@ function makeGame(set){
   if(g.used||g.mode!==mode){g.fresh(mode);g.used=true}else g.lead=set.keyLead;
   g.cast(n)};
  g.fresh=mode=>{g.mode=mode;g.pos=0;g.step=0;g.used=false;g.lead=set.keyLead;g.jtries=0};
- g.start=()=>{g.fight=true;g.lead=set.lead;g.from=g.now;g.lost=0;g.fought=0;g.sealed=0;g.since??=g.now;g.right=g.guessed=0;g.trim=[];g.log=[];g.lostLog=[]};
+ g.start=()=>{g.fight=true;g.lead=set.lead;g.from=g.now;g.lost=0;g.fought=0;g.sealed=0;g.since??=g.now;g.right=g.guessed=0;g.trim=[];g.log=[]};
  g.stop=()=>{g.fight=false;g.pos=0;g.used=false;g.shown=g.up()?g.seal:false;g.shownEnd=g.sealEnd};
- g.lostLog=[];g.sealLog=[];g.sealed=0;
+ g.openLog=[];g.sealLog=[];g.sealed=0;
  g.tick=dt=>{
   g.now+=dt;
   if(g.shown&&g.now>=g.shownEnd)g.shown=false;
@@ -150,10 +150,13 @@ function makeGame(set){
   g.gone=g.fight&&!g.shown&&!isSeal(due)?g.gone+dt:0;g.alarm=g.gone>=.4;g.frame=g.predict();
   if(g.up()){g.since??=g.now-dt;const e=g.sealLog.at(-1);if(e&&e[2]===g.seal&&g.now-dt-e[1]<.005)e[1]=g.now;else g.sealLog.push([g.now-dt,g.now,g.seal])
    if(g.sealLog.length>500)g.sealLog.splice(0,250)}
+  // an opening: no global cooldown, and a spell of the attack key is ready
+  const want=[due,"Holy Strike",...(g.offtank?[]:["Holy Shield"]),...(g.consecrate?["Consecration"]:[])];
+  g.open=g.now-dt>=g.gcd-1e-9&&want.some(g.possible);
+  if(g.open&&g.since!=null){const e=g.openLog.at(-1);if(e&&g.now-dt-e[1]<.005)e[1]=g.now;else g.openLog.push([g.now-dt,g.now]);if(g.openLog.length>500)g.openLog.splice(0,250)}
   if(g.fight){g.fought+=dt;
    if(g.up())g.sealed+=dt;
-   const want=[due,"Holy Strike",...(g.offtank?[]:["Holy Shield"]),...(g.consecrate?["Consecration"]:[])];
-   if(want.some(g.possible)){g.lost+=dt;const e=g.lostLog.at(-1);if(e&&g.now-dt-e[1]<.03)e[1]=g.now;else g.lostLog.push([g.now-dt,g.now])}}
+   if(g.open)g.lost+=dt}
   if(g.log.length>4000)g.trim=(g.trim||[]).concat(g.log.splice(0,2000).filter(e=>e.ok))};
  g.count=n=>(g.trim||[]).concat(g.log).filter(e=>e.ok&&e.t>=(g.from||0)&&(e.n===n||n==="Seal"&&isSeal(e.n))).length;
  return g}
@@ -242,15 +245,16 @@ function draw(dt){
  timeline()}
 function timeline(){
  const cv=$("time"),r=devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;if(cv.width!==Math.round(w*r)||cv.height!==Math.round(h*r)){cv.width=Math.round(w*r);cv.height=Math.round(h*r)}
- const x=cv.getContext("2d");x.setTransform(r,0,0,r,0,0);x.clearRect(0,0,w,h);const L=100,lane=(h-14)/7,X=t=>L+(w-L)*(1-(g.now-t)/20);
- const names=["Seal up","Seal cast","Holy Strike","Judgement","Holy Shield","Consecration","Other"],col=["","#dbad57","#e6d9a0","#c98a4a","#7fa9c2","#c4703c","#8f9590"];
+ const x=cv.getContext("2d");x.setTransform(r,0,0,r,0,0);x.clearRect(0,0,w,h);const L=100,lane=h/8,X=t=>L+(w-L)*(1-(g.now-t)/20);
+ const names=["Seal up","Opening","Seal cast","Holy Strike","Judgement","Holy Shield","Consecration","Other"],col=["","","#dbad57","#e6d9a0","#c98a4a","#7fa9c2","#c4703c","#8f9590"];
  x.font='12px "Segoe UI",sans-serif';x.textBaseline="middle";names.forEach((n,i)=>{x.fillStyle="#969a96";x.fillText(n,0,lane*(i+.5));x.fillStyle="#2a2f32";x.fillRect(L,lane*(i+1)-1,w-L,1)});
- for(let i=g.log.length-1;i>=0;i--){const e=g.log[i];if(g.now-e.t>20)break;let j=isSeal(e.n)?1:names.indexOf(e.n);if(j<0)j=6;x.fillStyle=e.ok?col[j]:"#50575b";
+ for(let i=g.log.length-1;i>=0;i--){const e=g.log[i];if(g.now-e.t>20)break;let j=isSeal(e.n)?2:names.indexOf(e.n);if(j<0)j=7;x.fillStyle=e.ok?col[j]:"#50575b";
   if(e.ok)x.fillRect(X(e.t),lane*j+2,Math.max(3,Math.min(g.now-e.t,e.n==="Judgement"?.3:1.5)/20*(w-L)),lane-7);else x.fillRect(X(e.t),lane*j+lane/2-2,1.5,5)}
  const from=Math.max(g.since??g.now,g.now-20),to=g.now;if(to>from){x.fillStyle="#5a2f2b";x.fillRect(X(from),3,X(to)-X(from),lane-7)}
  let up=0;for(const[a,b,n]of g.sealLog)if(b>from){const s=Math.max(from,a);up+=b-s;x.fillStyle=`rgb(${RGB[modeOf[n]]})`;x.fillRect(X(s),3,Math.max(1,X(b)-X(s)),lane-7)}
  if(to>from){x.fillStyle="#d9d6cc";x.textAlign="right";x.fillText(Math.round(100*up/(to-from))+"%",L-8,lane/2);x.textAlign="left"}
- x.fillStyle="#b0524a";for(const[a,b]of g.lostLog)if(b>g.now-20){const s=Math.max(L,X(a));x.fillRect(s,h-9,Math.max(1,X(b)-s),5)}}
+ let open=0;x.fillStyle="#b0524a";for(const[a,b]of g.openLog)if(b>from){const o=Math.max(from,a);open+=b-o;x.fillRect(X(o),lane+3,Math.max(1,X(b)-X(o)),lane-7)}
+ if(to>from){x.fillStyle="#d9d6cc";x.textAlign="right";x.fillText(Math.round(100*open/(to-from))+"%",L-8,lane*1.5);x.textAlign="left"}}
 function stats(){const f=g.fought;$("stats").innerHTML=f?`<span>Fight <b>${f.toFixed(0)} s</b></span><span>Time lost <b>${(100*g.lost/f).toFixed(0)}%</b></span><span>Seal up <b>${(100*g.sealed/f).toFixed(0)}%</b></span>`+["Seal","Holy Strike","Judgement","Holy Shield","Consecration"].map(n=>`<span>${n==="Seal"?"Seals cast":n} <b>${g.count(n)}</b></span>`).join("")+(set.frame==="next"&&g.guessed?`<span>Frame right <b>${(100*g.right/g.guessed).toFixed(0)}%</b></span>`:""):"<span>Start a fight to see how well the time is used.</span>"}
 drawKeys();stats();setInterval(stats,400);
 let then=performance.now();
