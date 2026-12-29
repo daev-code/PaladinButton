@@ -8,8 +8,11 @@ Tried in the mockup first (`mockup/index.html`), then moved to the addon togethe
 
 ## To decide
 - [ ] Fewer tries for only the seal after a seal key (now 20, about 2 seconds).
-- [ ] Every press tries all spells. Needs the macro test in the game first: does a macro go on to Holy Strike while Holy Shield is on cooldown?
 
 ## To check in the game
 - [ ] The attack key also casts when it comes up (2.4.0).
 - [ ] The red SEAL warning (2.5.0).
+
+## Not possible
+- Every press tries all spells. Tested in the game: a macro with Holy Shield and Holy Strike stops at Holy Shield while it is on cooldown.
+- Another order of the spells for more seal uptime: about 4,600 orders simulated, none clearly better. More uptime costs Holy Strikes.

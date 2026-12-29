@@ -64,14 +64,12 @@ canvas{width:100%;height:172px;display:block}
 </div>
 <div class="col">
  <section><h2>What a press does</h2>
-  <div class="set"><span>Each press tries</span><select data-s="tries"><option value="one">one spell</option><option value="all">all spells, in order</option></select></div>
   <div class="set"><label for="up">Count key down and key up</label><input id="up" type="checkbox" data-s="up"></div>
-  <div class="set"><span>All spells: order</span><input type="text" data-s="all" aria-label="Order for all spells"></div>
   <div class="set"><span>Righteousness</span><input type="text" data-s="R" aria-label="Righteousness list"></div>
   <div class="set"><span>… with Consecration</span><input type="text" data-s="RC" aria-label="Righteousness list with Consecration"></div>
   <div class="set"><span>Other seals</span><input type="text" data-s="O" aria-label="Other seals list"></div>
   <div class="set"><span>… with Consecration</span><input type="text" data-s="OC" aria-label="Other seals list with Consecration"></div>
-  <p class="note">H Holy Strike, J seal and Judgement, S Holy Shield, C Consecration. With "one spell", more letters mean more chances. "All spells" only works in the game if your macro test says yes.</p>
+  <p class="note">H Holy Strike, J seal and Judgement, S Holy Shield, C Consecration. Each try is one letter, in turn, so more of a letter means more chances.</p>
   <div class="set"><span>Tries for the seal at fight start</span><input type="number" min="0" max="60" data-s="lead"></div>
   <div class="set"><span>Tries for the seal after a seal key</span><input type="number" min="0" max="60" data-s="keyLead"></div>
   <div class="set"><span>Holy Strikes before another seal is renewed</span><input type="number" min="1" max="5" data-s="strikes"></div>
@@ -98,7 +96,7 @@ canvas{width:100%;height:172px;display:block}
 // A small copy of the game's rules and the addon's logic (PaladinButton.lua). Times in seconds.
 const SEALS={R:"Seal of Righteousness",W:"Seal of Wisdom",L:"Seal of Light",C:"Seal of the Crusader",J:"Seal of Justice",M:"Seal of Command"};
 const CD={"Holy Strike":6,"Holy Shield":10,"Judgement":8,"Consecration":8,"Crusader Strike":6,"Exorcism":15,"Hammer of Wrath":6};
-const DEFAULTS={tries:"one",up:true,all:"HJSC",R:"HJHJHJS",RC:"HJHJCHJHJS",O:"JJS",OC:"JJCJJS",lead:16,keyLead:20,strikes:3,again:0,zoom:2.6,row:true,gcdGray:true,numbers:true,frame:"next",hints:true,alarm:true,mana:90,health:90,gap:190};
+const DEFAULTS={up:true,R:"HJHJHJS",RC:"HJHJCHJHJS",O:"JJS",OC:"JJCJJS",lead:16,keyLead:20,strikes:3,again:0,zoom:2.6,row:true,gcdGray:true,numbers:true,frame:"next",hints:true,alarm:true,mana:90,health:90,gap:190};
 const SLOT={H:"Holy Strike",S:"Holy Shield",C:"Consecration"},isSeal=n=>n.startsWith("Seal of ");
 function makeGame(set){
  const g={now:0,fight:false,range:"melee",cd:{},gcd:0,seal:null,sealEnd:0,mode:"R",pos:0,step:0,lead:set.lead,used:false,jtries:0,consecrate:false,offtank:false,log:[],lost:0,fought:0,
@@ -119,14 +117,12 @@ function makeGame(set){
   if(g.used&&g.due()===n)g.pos=(g.pos+1)%line().length;
   g.log.push({t:g.now,n,ok:true});if(g.onCast)g.onCast(n);return true};
  g.list=()=>{let l=set[(g.mode==="R"?"R":"O")+(g.consecrate?"C":"")]||"J";if(g.offtank)l=l.replace(/S/g,"");return l||"J"};
- g.allList=()=>[...set.all].filter(c=>(c!=="S"||!g.offtank)&&(c!=="C"||g.consecrate));
  const spell=c=>c==="J"?g.due():SLOT[c];
  g.next=()=>{if(g.lead>0)return g.due();
-  if(set.tries==="all")return g.allList().map(spell).find(g.possible)||null;
   const l=g.list();return spell(l[g.step>=l.length?0:g.step])};
  // Which spell will probably go off next: the first to be ready, and of those the most important one.
  g.predict=()=>{const due=g.due();if(g.lead>0&&due!=="Judgement")return due;
-  const order=[...(set.tries==="all"?set.all:"HJSC")].filter(c=>(c!=="S"||!g.offtank)&&(c!=="C"||g.consecrate)).map(spell).filter(n=>(n!=="Judgement"||g.shown&&g.range!=="far")&&(n!=="Holy Strike"||g.range==="melee"));
+  const order=[..."HJSC"].filter(c=>(c!=="S"||!g.offtank)&&(c!=="C"||g.consecrate)).map(spell).filter(n=>(n!=="Judgement"||g.shown&&g.range!=="far")&&(n!=="Holy Strike"||g.range==="melee"));
   let best=null,at=1e9;for(const n of order){const t=g.cooling(n);if(t<at-.001){best=n;at=t}}return best};
  g.right=g.guessed=0;
  const go=c=>{const n=spell(c),was=g.frame,ok=go1(c);if(ok&&g.fight){g.guessed++;if(was===n)g.right++;g.frame=g.predict()}return ok};
@@ -134,7 +130,6 @@ function makeGame(set){
  g.press=()=>{ // one half of a press
   g.lastPress=g.now;
   if(g.lead>0){g.lead--;g.step=1;go("J");return}
-  if(set.tries==="all"){for(const c of g.allList())go(c);return}
   const l=g.list();if(g.step>=l.length)g.step=0;go(l[g.step++])};
  g.sealKey=m=>{ // your own seal key, or "Judge"
   const n=m==="Judge"?"Judgement":SEALS[m],mode=m==="Judge"?g.mode:m;
@@ -166,7 +161,7 @@ function makeGame(set){
 <script>
 const $=id=>document.getElementById(id);
 const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem("pb-"+k));localStorage.setItem("pb-"+k,JSON.stringify(v))}catch{return null}};
-const set=Object.assign({},DEFAULTS,store("set")||{});if(typeof set.frame==="boolean")set.frame=set.frame?"next":"off";
+const set=Object.assign({},DEFAULTS,store("set")||{});delete set.tries;delete set.all;if(typeof set.frame==="boolean")set.frame=set.frame?"next":"off";
 let g=makeGame(set);
 const ACTIONS=[["attack","Attack","E"],["role","Holy Shield on / off","Alt+Shift+E"],["cons","Consecration on / off","Alt+Shift+Q"],["Judge","Judgement","Q"],
  ["R","Seal of Righteousness","1"],["W","Seal of Wisdom","2"],["L","Seal of Light","3"],["C","Seal of the Crusader","4"],["J","Seal of Justice","5"],["M","Seal of Command","6"],
