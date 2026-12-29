@@ -388,10 +388,36 @@ local function updateSound()
 	if options.fizzle then UnmuteSoundFile(FIZZLE) else MuteSoundFile(FIZZLE) end
 end
 
+-- "Spell is not ready yet", in red and spoken: off for a moment after each press, so it still comes
+-- for spells pressed on the action bars. Other errors, like out of range, always come.
+local NOT_READY = { LE_GAME_ERR_SPELL_COOLDOWN or false, LE_GAME_ERR_ABILITY_COOLDOWN or false }
+local QUIET_TIME = .5
+local quietUntil
+local quieted = {}
+local function hushErrors()
+	if options.fizzle or not (UIErrorsFrame and UIErrorsFrame.SetMessageTypeEnabled) then return end
+	quietUntil = GetTime() + QUIET_TIME
+	for _, kind in ipairs(NOT_READY) do
+		-- leave it alone if something else has switched it off already
+		if kind and not quieted[kind] and not (BLACK_LISTED_MESSAGE_TYPES and BLACK_LISTED_MESSAGE_TYPES[kind]) then
+			quieted[kind] = true
+			UIErrorsFrame:SetMessageTypeEnabled(kind, false)
+		end
+	end
+end
+local function allowErrors()
+	quietUntil = nil
+	for kind in pairs(quieted) do
+		UIErrorsFrame:SetMessageTypeEnabled(kind, true)
+		quieted[kind] = nil
+	end
+end
+
 local press, alpha = 0, 1
 local function animate(_, elapsed)
 	local now = GetTime()
 	local fighting = InCombatLockdown()
+	if quietUntil and now >= quietUntil then allowErrors() end
 	if active and now >= active.ends then active = false end
 
 	local color, left = NEUTRAL, 0
@@ -603,7 +629,7 @@ local function createWindow()
 
 	option(12, -204, "noRow", "Hide cooldowns", "Show cooldowns", "The row with the button's spells and their cooldowns.", updateShown)
 	option(139, -204, "noFade", "Don't fade", "Fade when idle", "Outside combat and without a target the button fades into the background.", function() end)
-	option(12, -230, "fizzle", "Play fail sound", "Mute fail sound", "The whoosh when a holy spell can't be cast yet. Muting it also silences it for other players near you.", updateSound)
+	option(12, -230, "fizzle", "Show cast errors", "Hide cast errors", "The \"not ready yet\" text after pressing the attack key, and the whoosh of a holy spell that fails. The whoosh is muted for everyone near you too.", updateSound)
 	local size
 	local NEXT, LABEL = { small = false, large = "small" }, { small = "Size: small", large = "Size: large" }
 	size = button(window, 122, LABEL[options.size] or "Size: normal", function()
@@ -641,6 +667,7 @@ SlashCmdList.PALADINBUTTON = toggle
 main:HookScript("OnClick", function(_, click)
 	if click == "RightButton" or main:GetAttribute("setup") then return end
 	press = 1
+	hushErrors()
 	if withConsecration ~= (click == "Consecrate") then
 		withConsecration = click == "Consecrate"
 		updateRow()
