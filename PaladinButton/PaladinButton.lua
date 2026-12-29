@@ -264,7 +264,7 @@ keyText:SetPoint("TOPRIGHT", -1, -2)
 local roleText = over:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
 roleText:SetPoint("BOTTOMLEFT", 2, 2)
 
--- The bright frame around what the next press tries. Each icon has its own, so it glides from one to the next.
+-- The bright frame around what the next press casts. Each icon has its own, so it glides from one to the next.
 local function markerOn(parent, around, out)
 	local f = CreateFrame("Frame", nil, parent)
 	f:SetPoint("TOPLEFT", around, "TOPLEFT", -out, out)
@@ -532,7 +532,6 @@ local function isReady(name)
 	return not (info and info.isActive) and C_Spell.IsSpellUsable(name) ~= false
 end
 
-local WAITING = .35 -- the frame's strength while the spell isn't ready
 local press, alpha = 0, 1
 local function animate(_, elapsed)
 	local now = GetTime()
@@ -567,7 +566,7 @@ local function animate(_, elapsed)
 	end
 	local coming = nextSpell()
 	byName.seal.icon:SetAlpha(inSequence() == "seal" and 1 or .3) -- bright while the seal is due
-	local aim = coming and (isReady(coming == "seal" and SEALS[main:GetAttribute("mode")] or coming) and 1 or WAITING)
+	local aim = coming and (isReady(coming == "seal" and SEALS[main:GetAttribute("mode")] or coming) and 1 or 0) -- only what will really be cast
 	for name, marker in pairs(markers) do
 		local shown = marker.strength or 0
 		local goal = name == coming and aim or 0
@@ -615,7 +614,7 @@ local rows = {}
 local HELP = "Keep pressing the attack key. Each press tries one spell: seal or Judgement, Holy Strike, Holy Shield, and Consecration if it's on.\n\n"
 	.. "Your own seal keys work as before, and the attack key then keeps that seal up. It only judges Righteousness by itself. Judge the others with your Judgement key; the attack key puts the seal up again. In a fight this needs the keys, not a click on the bar.\n\n"
 	.. "The big icon is your seal, and the bar under it is the time left. A grey icon with a dull red edge means no seal is up: press its key again. OT means Holy Shield is off.\n\n"
-	.. "The first small icon is the seal: bright when it's due, dark while it's up. The bright frame is what the next press tries. It's dim while that spell isn't ready. The dark sweep is the global cooldown.\n\n"
+	.. "The first small icon is the seal: bright when it's due, dark while it's up. A bright frame means the next press casts that spell. No frame means it isn't ready yet: keep pressing. The dark sweep is the global cooldown.\n\n"
 	.. "A small icon on the left suggests another seal because of your mana (Wisdom under 25%, back at 40%), one on the right because of your health (Light under 50%, back at 85%).\n\n"
 	.. "Consecration breaks crowd control. Its icon is lit while it's on, and it stays on until you turn it off.\n\n"
 	.. "While this window is open the button doesn't cast, and you can drag it."
@@ -812,43 +811,6 @@ main:SetScript("OnDragStop", function(self)
 	options.place = { point, relative, x, y }
 end)
 
--- TEMPORARY: writes down every press of the attack key in a fight and what came of it.
-local logger = CreateFrame("Frame")
-local function show(value)
-	if secret(value) then return "hidden" end
-	return tostring(value)
-end
-local function log(kind, ...)
-	if not InCombatLockdown() then return end
-	options.log = options.log or {}
-	if #options.log >= 3000 then return end
-	local parts = { string.format("%.2f", GetTime()), kind }
-	for i = 1, select("#", ...) do parts[#parts + 1] = show((select(i, ...))) end
-	options.log[#options.log + 1] = table.concat(parts, "|")
-end
-main:HookScript("PreClick", function(_, click)
-	if click == "RightButton" or not InCombatLockdown() then return end
-	local coming = nextSpell()
-	local name = coming == "seal" and SEALS[main:GetAttribute("mode")] or coming
-	local info = name and C_Spell.GetSpellCooldown(name)
-	local gcd = C_Spell.GetSpellCooldown(SEALS.R)
-	log("press", name, "bright=" .. tostring(name and isReady(name)), "shown=" .. string.format("%.1f", coming and markers[coming] and markers[coming].strength or 0),
-		"cooldown=" .. show(info and info.isActive), "gcd=" .. show(gcd and gcd.isActive), "usable=" .. show(name and C_Spell.IsSpellUsable(name)),
-		"range=" .. show(name and C_Spell.IsSpellInRange(name, "target")), "melee=" .. show(C_Spell.IsSpellInRange("Holy Strike", "target")))
-end)
-for _, event in ipairs({ "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_FAILED_QUIET", "UNIT_SPELLCAST_INTERRUPTED" }) do
-	logger:RegisterUnitEvent(event, "player")
-end
-logger:RegisterEvent("UI_ERROR_MESSAGE")
-logger:RegisterEvent("PLAYER_TARGET_CHANGED")
-logger:SetScript("OnEvent", function(_, event, a, b, c, d)
-	if not options then return end
-	if event == "UI_ERROR_MESSAGE" then return log("error", b) end
-	if event == "PLAYER_TARGET_CHANGED" then return log("target", (select(4, GetNetStats()))) end
-	local id = event == "UNIT_SPELLCAST_SENT" and d or c
-	log(event:gsub("UNIT_SPELLCAST_", ""):lower(), not secret(id) and id and C_Spell.GetSpellName(id) or id)
-end)
-
 --------------------------------------------------------------------------------
 
 local events = CreateFrame("Frame")
@@ -859,7 +821,7 @@ events:SetScript("OnEvent", function(self, event, name, _, spellID)
 		self:UnregisterEvent("ADDON_LOADED")
 		PaladinButtonOptions = type(PaladinButtonOptions) == "table" and PaladinButtonOptions or {}
 		options = PaladinButtonOptions
-		options.keysMoved = nil -- left by 2.0
+		options.log, options.keysMoved = nil, nil -- left by older versions
 		if options.place and not InCombatLockdown() then
 			main:ClearAllPoints()
 			main:SetPoint(options.place[1], UIParent, options.place[2], options.place[3], options.place[4])

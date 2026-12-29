@@ -8,7 +8,7 @@ One attack key for paladin tanks on the Forever client with Turtle-style classes
 
 Addons can't choose spells by mana, health or buffs in combat. Small icons at the button's sides suggest another seal instead.
 
-The button shows the seal and its time left, the cooldowns, the global cooldown, and a frame around what the next press tries. The first small icon is the seal, bright when it's due. Without a seal in a fight it turns grey with a dull red edge. It fades when idle.
+The button shows the seal and its time left, the cooldowns, the global cooldown, and a frame around a spell when the next press casts it. The first small icon is the seal, bright when it's due. Without a seal in a fight it turns grey with a dull red edge. It fades when idle.
 
 Right-click the button or type `/paladinbutton` for keys, settings and help. Install: copy the `PaladinButton` folder to `Interface/AddOns`.
 
