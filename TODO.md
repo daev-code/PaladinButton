@@ -8,6 +8,7 @@ Tried in the mockup first (`mockup/index.html`), then moved to the addon togethe
 - [ ] Taking turns (being tried in the mockup): two of three tries go to "seal, Holy Strike, Judgement", the third to "Holy Shield, Consecration, Holy Strike" with only those switched on. Other seals: every second try. Openings about halved in simulated fights, Holy Strikes about the same. The Judgement key casts a third sequence, "Judgement, seal", and the attack key checks that one for 24 tries after it and 1 in 16 later in that fight. Without it the first sequence can get stuck without a seal.
 
 ## To decide
+- [ ] "Taking turns" or "Holy Strike first" (both in the mockup). The second has Holy Strike after each spell of the second list and every second try on it: about 10 Holy Strikes a minute instead of 9, but about 0.6 fewer Holy Shields, 0.8 fewer Consecrations and 3 to 6 points less seal uptime.
 - [ ] Fewer tries for only the seal after a seal key (now 20, about 2 seconds).
 
 ## To check in the game
