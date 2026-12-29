@@ -4,6 +4,7 @@ One attack button for paladin tanks on the Forever client with Turtle-style clas
 
 - **Attack:** every press tries one spell: seal or Judgement, Holy Strike, Holy Shield. A spell on cooldown costs one press and never blocks the others. Hold Shift to add Consecration.
 - **Switch seal:** Righteousness or Wisdom, with Shift Light. With Wisdom and Light it doesn't judge. Press twice to put the same seal up again.
+- **Main tank / off-tank:** off-tank leaves out Holy Shield. Also by clicking the Holy Shield icon, and in combat.
 
 Addons can't choose spells by mana, health or buffs in combat. Small icons at the button's sides suggest another seal instead.
 

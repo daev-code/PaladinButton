@@ -119,6 +119,9 @@ wait(12); log={}; gcd=0; CastSpellByName("Seal of Wisdom(Rank 5)"); wait(1.6); C
 click(S); log={}; for _=1,300 do click(M); if _%7==0 then CastSpellByName("Holy Strike(Rank 8)") end wait(.15) end; ok(sealUp=="seal of wisdom" and count("holy strike")>=6,"own button"); click(S)
 -- many switches in one fight
 for _=1,1100 do click(S); click(M); wait(.02) end; log={}; spam(3); local right=({R="seal of righteousness",W="seal of wisdom"})[M.at.mode]; ok(sealUp==right or count("judged "..right)==1,"after many switches")
+-- off-tank: no Holy Shield, everything else goes on; switching works in the fight
+if M.at.mode~="R" then click(S) end; spam(12); local O=PaladinButtonRole; click(O); ok(M.at.offtank and PaladinButtonOptions.offtank and PALADINBUTTON_TEST.role.t=="OT","off-tank"); log={}; spam(60); ok(count("holy shield")==0 and count("holy strike")>=9 and count("judgement")>=5,"off-tank rotation"); shift=true; log={}; spam(20); shift=false; ok(count("holy shield")==0 and count("consecration")>=2,"with consecration")
+click(S); log={}; spam(40); ok(count("holy shield")==0 and count("holy strike")>=6 and sealUp=="seal of wisdom","off-tank with wisdom"); click(S); click(O); log={}; spam(20); ok(not M.at.offtank and not PaladinButtonOptions.offtank and count("holy shield")>=1 and PALADINBUTTON_TEST.role.t=="","main tank again")
 finish(); if M.at.mode~="R" then click(S) end; wait(60); begin(); spam(14); ok(log[1][2]=="seal of righteousness" and count("judgement")>=1,"next fight starts with the seal")
 return first'''))
 L=run()
@@ -142,7 +145,7 @@ UnitPowerPercent=function() return SECRET end UnitHealthPercent=UnitPowerPercent
 -- the window
 M.hooks.OnMouseUp[1](M,"RightButton"); local win=PaladinButtonFrame; ok(win and win.shown and M.at.setup,"window"); local n=#log; click(M); ok(#log==n,"doesn't cast while the window is open")
 M.s.OnDragStart(M); M.s.OnDragStop(M); ok(M.moving and PaladinButtonOptions.place[3]==11,"moved")
-local keys={}; for _,f in ipairs(frames) do if f.t=="Not set" then keys[#keys+1]=f end end; ok(#keys==4,"four keys")
+local keys={}; for _,f in ipairs(frames) do if f.t=="Not set" then keys[#keys+1]=f end end; ok(#keys==5,"five keys")
 bindings["X"]="SITORSTAND"; bindings["SHIFT-X"]="FOO"; keys[1].s.OnClick(keys[1],"LeftButton"); ok(win.keys and keys[1].t:find("Press"),"listening"); win.s.OnKeyDown(win,"LSHIFT"); win.s.OnKeyDown(win,"X")
 ok(bindings.X=="CLICK PaladinButtonMain:LeftButton" and keys[1].t=="X" and saves==1 and not win.keys,"key set"); ok(said[1]:find("SITORSTAND") and said[2]:find("Attack with Consecration"),"told")
 keys[1].s.OnClick(keys[1],"LeftButton"); win.s.OnKeyDown(win,"Y"); ok(bindings.X==nil and bindings.Y,"other key"); keys[1].s.OnClick(keys[1],"RightButton"); ok(bindings.Y==nil and keys[1].t=="Not set","removed")
@@ -150,8 +153,8 @@ keys[2].s.OnClick(keys[2],"LeftButton"); win.s.OnKeyDown(win,"ESCAPE"); ok(keys[
 for _,f in ipairs(frames) do if f.t and f.s.OnClick and (f.t:find("^Hide") ) then local t=f.t; f.s.OnClick(f); ok(f.t:find("^Show"),t); if t=="Hide button" then wait(3); ok(M.a==0 and M.mouse==false,"hidden") end if t=="Hide cooldowns" then ok(not PALADINBUTTON_TEST.row.shown,"row hidden") end f.s.OnClick(f); ok(f.t==t,"back") end end; wait(3); ok(M.a==1 and M.mouse,"shown"); for _,want in ipairs{1.25,.85,1} do for _,f in ipairs(frames) do if f.t and f.s.OnClick and tostring(f.t):find("^Size") then f.s.OnClick(f) end end; ok(M.scale==want,"size "..want) end
 begin(); ok(not win.shown and not M.at.setup,"closes when a fight starts"); SlashCmdList.PALADINBUTTON(); ok(not win.shown and said[#said]:find("combat"),"stays shut"); fire("SPELLS_CHANGED"); finish(); ok(InCombatLockdown()==false,"")
 return "window and hints: "..checks.." checks" '''))
-L=run(unknown="holy shield",options='{place={"TOP","TOP",3,4},hidden=true}')
-print(L.execute(r'''fire("ADDON_LOADED","PaladinButton"); fire("PLAYER_ENTERING_WORLD"); ok(PaladinButtonMain.p[1]=="TOP" and (wait(1) or PaladinButtonMain.a==0),"saved"); begin(); spam(60); ok(count("holy strike")>=9 and count("judgement")>=5,"without Holy Shield"); return "saved settings, no Holy Shield: ok"'''))
+L=run(unknown="holy shield",options='{place={"TOP","TOP",3,4},hidden=true,offtank=true}')
+print(L.execute(r'''fire("ADDON_LOADED","PaladinButton"); fire("PLAYER_ENTERING_WORLD"); ok(PaladinButtonMain.p[1]=="TOP" and (wait(1) or PaladinButtonMain.a==0) and PaladinButtonMain.at.offtank and PALADINBUTTON_TEST.role.t=="OT" and PaladinButtonRole.mouse==false,"saved"); begin(); spam(60); ok(count("holy strike")>=9 and count("judgement")>=5,"without Holy Shield"); return "saved settings, no Holy Shield: ok"'''))
 L=run(cls="ROGUE"); print(L.execute('return PaladinButtonMain==nil and "other classes: nothing happens" or error("made")'))
 names={b.get("name") for b in ET.parse(addon/"Bindings.xml").getroot()}
 assert names==set(re.findall(r'\{ "(CLICK \w+:\w+)"',code)),"bindings differ"

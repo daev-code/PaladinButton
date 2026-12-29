@@ -3,4 +3,5 @@
 	<Binding name="CLICK PaladinButtonMain:Consecrate" category="ADDONS" />
 	<Binding name="CLICK PaladinButtonSeal:LeftButton" category="ADDONS" />
 	<Binding name="CLICK PaladinButtonSeal:Light" category="ADDONS" />
+	<Binding name="CLICK PaladinButtonRole:LeftButton" category="ADDONS" />
 </Bindings>

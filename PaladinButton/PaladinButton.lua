@@ -14,6 +14,7 @@ local ACTIONS = {
 	{ "CLICK PaladinButtonMain:Consecrate", "Attack with Consecration", "Only needed if Shift plus the attack key is used for something else." },
 	{ "CLICK PaladinButtonSeal:LeftButton", "Switch seal", "Righteousness or Wisdom. Hold Shift for Light. Press twice to put the same seal up again." },
 	{ "CLICK PaladinButtonSeal:Light", "Seal of Light", "Only needed if Shift plus the seal key is used for something else." },
+	{ "CLICK PaladinButtonRole:LeftButton", "Main tank / off-tank", "Off-tank leaves out Holy Shield. You can also click the Holy Shield icon under the button. Both work in combat." },
 }
 BINDING_HEADER_PALADINBUTTON = "Paladin Button"
 for _, action in ipairs(ACTIONS) do _G["BINDING_NAME_" .. action[1]] = action[2] end
@@ -30,7 +31,7 @@ local function secureButton(name)
 	b:SetAttribute("macrotext", "")
 	return b
 end
-local main, seal = secureButton("PaladinButtonMain"), secureButton("PaladinButtonSeal")
+local main, seal, role = secureButton("PaladinButtonMain"), secureButton("PaladinButtonSeal"), secureButton("PaladinButtonRole")
 
 -- Which spell each press tries. J: seal and Judgement, H: Holy Strike, S: Holy Shield, C: Consecration.
 -- With Wisdom and Light J is the seal and three Holy Strikes, so it holds H already.
@@ -53,6 +54,7 @@ SecureHandlerWrapScript(main, "OnClick", main, [[
 	if button == "RightButton" or self:GetAttribute("setup") then return false end
 	local mode = self:GetAttribute("mode")
 	local list = self:GetAttribute(((button == "Consecrate" or IsShiftKeyDown()) and "with-" or "order-") .. mode)
+	if self:GetAttribute("offtank") then list = gsub(list, "S", "") end
 	local step = (self:GetAttribute("step") or 0) + 1
 	if step > strlen(list) then step = 1 end
 	local slot = strsub(list, step, step)
@@ -84,6 +86,10 @@ SecureHandlerWrapScript(seal, "OnClick", main, [[
 	end
 	owner:SetAttribute("step", 0)
 	owner:SetAttribute("lead", 8)
+]])
+
+SecureHandlerWrapScript(role, "OnClick", main, [[
+	owner:SetAttribute("offtank", not owner:GetAttribute("offtank"))
 ]])
 
 -- The game moves a sequence on by spell ID, and a plain name can mean another rank than the one it
@@ -170,6 +176,8 @@ shine:SetGradient("VERTICAL", CreateColor(1, 1, 1, 0), CreateColor(1, 1, 1, .13)
 local mainFlash = flashOn(view, view)
 local keyText = view:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
 keyText:SetPoint("TOPRIGHT", -1, -2)
+local roleText = view:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+roleText:SetPoint("BOTTOMLEFT", 2, 2)
 
 -- time left on the seal
 local track = CreateFrame("Frame", nil, view)
@@ -209,6 +217,11 @@ for i, name in ipairs({ "Holy Strike", "Holy Shield", "Judgement", "Consecration
 	cell.flash = flashOn(top, top)
 	cells[i], byName[name] = cell, cell
 end
+
+-- The click area on the Holy Shield icon. It's secure, so it's placed from the main button: anything it
+-- were anchored to would be locked in combat too.
+role:SetSize(SMALL, SMALL)
+role:SetPoint("TOPLEFT", main, "BOTTOM", SMALL + 4 - (4 * SMALL + 3 * 4) / 2, -15)
 
 -- The two hints breathe slowly. The game sets their visibility, "holder" only does the breathing.
 local holder = CreateFrame("Frame", nil, view)
@@ -301,6 +314,9 @@ local withConsecration
 local function updateRow()
 	local mode = main:GetAttribute("mode")
 	row:SetShown(not options.noRow)
+	local offtank = main:GetAttribute("offtank")
+	byName["Holy Shield"].icon:SetAlpha(offtank and .3 or 1)
+	roleText:SetText(offtank and "OT" or "")
 	byName["Judgement"].icon:SetAlpha(mode == "R" and 1 or .3)
 	byName["Consecration"].icon:SetAlpha((withConsecration or IsShiftKeyDown()) and 1 or .3)
 end
@@ -372,6 +388,9 @@ local function updateShown()
 	if InCombatLockdown() then return end
 	main:EnableMouse(not options.hidden)
 	main:SetScale(SCALES[options.size] or 1)
+	role:SetScale(SCALES[options.size] or 1)
+	role:SetFrameLevel(view:GetFrameLevel() + 10)
+	role:EnableMouse(not options.hidden and not options.noRow)
 	updateRow()
 end
 
@@ -383,6 +402,7 @@ local window, listening
 local rows = {}
 
 local HELP = "Keep pressing the attack key. Each press tries one spell: seal or Judgement, Holy Strike, Holy Shield. After a Judgement it puts the seal up again.\n\n"
+	.. "As off-tank it leaves out Holy Shield, and the button says OT.\n\n"
 	.. "With Wisdom or Light it doesn't judge, so the seal stays up.\n\n"
 	.. "The big icon is the seal you chose, and the bar under it is the time left on your seal. A grey icon with a dull red edge means no seal is up. The row below shows the cooldowns, and a spell lights up when it's cast.\n\n"
 	.. "A small icon on the left means your mana suggests another seal (Wisdom under 25%, back at 40%). One on the right is about your health (Light under 50%, back at 85%).\n\n"
@@ -442,7 +462,7 @@ local function keyPressed(_, key)
 	if setKey(key, action[1]) then
 		say(GetBindingText(key) .. ": " .. action[2] .. "." .. (before ~= "" and before ~= action[1] and " It was used for: " .. (GetBindingName(before) or before) .. "." or ""))
 		local shifted = GetBindingAction("SHIFT-" .. key)
-		if listening % 2 == 1 and shifted ~= "" then
+		if listening % 2 == 1 and ACTIONS[listening + 1] and shifted ~= "" then
 			say("Shift with that key is used for " .. (GetBindingName(shifted) or shifted) .. ", so set a key for \"" .. ACTIONS[listening + 1][2] .. "\" too.")
 		end
 	else
@@ -465,7 +485,7 @@ end
 local function createWindow()
 	window = CreateFrame("Frame", "PaladinButtonFrame", UIParent, "BackdropTemplate")
 	window:Hide()
-	window:SetSize(400, 540)
+	window:SetSize(400, 580)
 	window:SetPoint("CENTER", 0, 60)
 	window:SetFrameStrata("DIALOG")
 	window:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
@@ -517,12 +537,12 @@ local function createWindow()
 		b:SetPoint("TOPLEFT", x, y)
 		tooltip(b, tip)
 	end
-	option(12, -152, "hidden", "Hide button", "Show button", "Hides the button on the screen. The keys keep working.", updateShown)
-	option(139, -152, "noHints", "Hide hints", "Show hints", "The small icons that suggest another seal because of your mana or health.", updateHints)
-	option(266, -152, "noTooltips", "Hide tooltips", "Show tooltips", "Explanations like this one.", function() GameTooltip:Hide() end)
+	option(12, -178, "hidden", "Hide button", "Show button", "Hides the button on the screen. The keys keep working.", updateShown)
+	option(139, -178, "noHints", "Hide hints", "Show hints", "The small icons that suggest another seal because of your mana or health.", updateHints)
+	option(266, -178, "noTooltips", "Hide tooltips", "Show tooltips", "Explanations like this one.", function() GameTooltip:Hide() end)
 
-	option(12, -178, "noRow", "Hide cooldowns", "Show cooldowns", "The row with the button's spells and their cooldowns.", updateRow)
-	option(139, -178, "noFade", "Don't fade", "Fade when idle", "Outside combat and without a target the button fades into the background.", function() end)
+	option(12, -204, "noRow", "Hide cooldowns", "Show cooldowns", "The row with the button's spells and their cooldowns.", updateShown)
+	option(139, -204, "noFade", "Don't fade", "Fade when idle", "Outside combat and without a target the button fades into the background.", function() end)
 	local size
 	local NEXT, LABEL = { small = false, large = "small" }, { small = "Size: small", large = "Size: large" }
 	size = button(window, 122, LABEL[options.size] or "Size: normal", function()
@@ -531,10 +551,10 @@ local function createWindow()
 		size:SetText(LABEL[options.size] or "Size: normal")
 		updateShown()
 	end)
-	size:SetPoint("TOPLEFT", 266, -178)
+	size:SetPoint("TOPLEFT", 266, -204)
 
 	local help = window:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	help:SetPoint("TOPLEFT", 12, -214)
+	help:SetPoint("TOPLEFT", 12, -240)
 	help:SetWidth(376)
 	help:SetJustifyH("LEFT")
 	help:SetText(HELP)
@@ -591,8 +611,16 @@ events:SetScript("OnEvent", function(self, event, name, _, spellID)
 			main:ClearAllPoints()
 			main:SetPoint(options.place[1], UIParent, options.place[2], options.place[3], options.place[4])
 		end
+		main:SetAttribute("offtank", options.offtank or false)
+		tooltip(role, "Holy Shield: click to switch between main tank and off-tank. Off-tank leaves it out.")
 		tooltip(main, "Paladin Button: the seal you chose. Right-click for settings and help.")
-		main:HookScript("OnAttributeChanged", function(_, attribute) if attribute == "mode" then updateIcons() end end)
+		main:HookScript("OnAttributeChanged", function(_, attribute)
+			if attribute == "mode" then updateIcons() end
+			if attribute == "offtank" then
+				options.offtank = main:GetAttribute("offtank") or nil
+				updateRow()
+			end
+		end)
 		view:SetScript("OnUpdate", animate)
 		for _, e in ipairs({ "PLAYER_ENTERING_WORLD", "SPELLS_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
 			"SPELL_UPDATE_COOLDOWN", "MODIFIER_STATE_CHANGED", "PLAYER_DEAD", "UPDATE_BINDINGS" }) do self:RegisterEvent(e) end
@@ -630,6 +658,6 @@ end)
 
 -- Used by the offline test only.
 if PALADINBUTTON_TEST then
-	PALADINBUTTON_TEST = { cells = byName, edge = edge, fill = fill, glow = glow, current = current, mana = manaHint, health = healthHint, track = track, row = row,
+	PALADINBUTTON_TEST = { cells = byName, edge = edge, fill = fill, glow = glow, current = current, mana = manaHint, health = healthHint, track = track, row = row, role = roleText,
 		seal = function() return active end }
 end
