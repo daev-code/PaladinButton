@@ -1,5 +1,5 @@
--- Paladin Button. Every press tries one spell; the next press tries the next one, so a spell on
--- cooldown costs one press and never holds up the others. The game doesn't let addons choose by
+-- Paladin Button. Every press tries one spell, taken in turn from two short lists that only move on when
+-- their spell was cast, so a spell on cooldown costs a try and doesn't hold up the other list. The game doesn't let addons choose by
 -- mana, health or buffs in combat, so the player chooses the seal.
 
 local ADDON = ...
@@ -32,69 +32,93 @@ end
 local main, seal = secureButton("PaladinButtonMain"), secureButton("PaladinButtonSeal")
 local consecrate, role = secureButton("PaladinButtonConsecrate"), secureButton("PaladinButtonRole")
 
--- Which spell each press tries. J: seal and Judgement, H: Holy Strike, S: Holy Shield, C: Consecration.
--- With the other seals J is the seal and three Holy Strikes, so it holds H already.
+-- The lists are cast sequences; writeMacros fills them in. The first ("seal-" and the mode) keeps the seal up:
+-- seal, Holy Strike, Judgement, or with the other seals the seal and three Holy Strikes. The second ("round-"
+-- and S, C, SC or nothing, for what's switched on) has Holy Shield and Consecration with Holy Strikes between.
+-- "net" is Judgement, seal: your own Judgement key casts it, so it reaches the seal only once Judgement
+-- really went off. The first list can't know that.
 main:SetAttribute("mode", "R")
 main:SetAttribute("variant", 1)
+main:SetAttribute("round", 1)
 -- The attack key counts twice, when it goes down and when it comes up, so a ready spell waits half as
 -- long for its turn. "useOnKeyDown" tells the game which of the two to act on: the code below sets it each time.
 main:RegisterForClicks("AnyDown", "AnyUp")
--- "lead": this many tries go to the seal alone, so it comes first in a fight and after a switch.
-local LEAD = 16
+-- "lead": this many tries go to the first list alone, at the start of a fight and after a switch. Without a
+-- seal at the start only a few, so the second list waits for Holy Strike too and nothing slips in before it.
+local LEAD, SEAL_LEAD = 16, 4
 main:SetAttribute("lead", LEAD)
--- The oftener a spell is in the list, the likelier it gets the next global cooldown: Holy Strike first
--- (it gives mana back), then the seal, then Holy Shield and Consecration.
-for mode in pairs(SEALS) do
-	main:SetAttribute("order-" .. mode, mode == "R" and "HJHJHJS" or "JJS")
-	main:SetAttribute("with-" .. mode, mode == "R" and "HJHJCHJHJS" or "JJCJJS")
-end
 main:SetAttribute("head", "/targetenemy [noharm][dead]\n/startattack [harm,nodead]\n")
 
--- "variant" is a number in the sequence's reset part. The game remembers the place in a sequence by
--- its text, so another number starts at the seal again. Restricted code may not contain braces.
+-- "variant" and "round" are numbers in the reset part of the lists. The game remembers the place in a sequence
+-- by its text, so another number starts it again. Restricted code may not contain braces.
+-- 1 is the first list, 2 the second, 3 the net: for 24 tries after your Judgement key every third one goes
+-- to the net, and later in that fight 1 in 16.
 SecureHandlerWrapScript(main, "OnClick", main, [[
 	if button == "RightButton" or self:GetAttribute("setup") then return false end
 	self:SetAttribute("useOnKeyDown", down and true or false)
 	local mode = self:GetAttribute("mode")
-	local list = self:GetAttribute((self:GetAttribute("consecrate") and "with-" or "order-") .. mode)
-	if self:GetAttribute("offtank") then list = gsub(list, "S", "") end
-	local step = (self:GetAttribute("step") or 0) + 1
-	if step > strlen(list) then step = 1 end
-	local slot = strsub(list, step, step)
-	local lead = self:GetAttribute("lead") or 0
+	local kind = (self:GetAttribute("offtank") and "" or "S") .. (self:GetAttribute("consecrate") and "C" or "")
+	local lead, watch = self:GetAttribute("lead") or 0, self:GetAttribute("watch") or 0
+	local judged = mode == "R" and self:GetAttribute("judged")
+	local tries = self:GetAttribute("tries") or 1
+	local which = 1
 	if lead > 0 then
-		slot, step = "J", 1
 		self:SetAttribute("lead", lead - 1)
-	end
-	local macro
-	if slot == "J" then
-		macro = gsub(self:GetAttribute("seal-" .. mode), "#", tostring(9000 + self:GetAttribute("variant")))
-		self:SetAttribute("used", true)
+		self:SetAttribute("step", 1)
+	elseif judged and watch > 0 then
+		self:SetAttribute("watch", watch - 1)
+		which = watch % 3 == 1 and 3 or watch % 3 == 2 and 2 or 1
 	else
-		macro = self:GetAttribute("cast-" .. slot)
+		self:SetAttribute("tries", tries + 1)
+		if judged and tries % 16 == 0 then
+			which = 3
+		else
+			local order = mode == "R" and self:GetAttribute("consecrate") and "112" or "12"
+			local step = (self:GetAttribute("step") or 0) + 1
+			if step > strlen(order) then step = 1 end
+			self:SetAttribute("step", step)
+			which = tonumber(strsub(order, step, step))
+		end
 	end
-	self:SetAttribute("step", step)
+	local list = which == 2 and (self:GetAttribute("planned") or self:GetAttribute("round-" .. kind)) or ""
+	local number = self:GetAttribute("round")
+	if list == "" then
+		list = which == 3 and self:GetAttribute("net") or self:GetAttribute("first") or self:GetAttribute("seal-" .. mode)
+		number = self:GetAttribute("variant")
+		self:SetAttribute("used", true)
+	end
+	local macro = gsub(list, "#", tostring(9000 + number))
 	self:SetAttribute("macrotext", self:GetAttribute("head") .. macro)
 ]])
 
 -- Your own keys for the seals and Judgement click this button (see findKeys), with the seal's letter or
 -- "Judge" as the mouse button. It casts what the key always cast and tells the attack key about it.
--- A seal's first press is the start of the new sequence, so the attack key goes on after the seal. Until
--- the attack key is used, more presses are plain casts; the game moves the sequence on for those too.
+-- A seal's first press is the start of the first list, so the attack key goes on after the seal. Until
+-- the attack key is used, more presses are plain casts; the game moves the list on for those too.
 SecureHandlerWrapScript(seal, "OnClick", main, [[
 	local mode = button
 	if button == "Judge" then
 		mode = owner:GetAttribute("mode")
+		if mode == "R" then
+			local net = gsub(owner:GetAttribute("net"), "#", tostring(9000 + owner:GetAttribute("variant")))
+			self:SetAttribute("macrotext", net)
+			owner:SetAttribute("judged", true)
+			owner:SetAttribute("watch", 24)
+			return
+		end
 		self:SetAttribute("macrotext", "/cast Judgement")
-		if mode == "R" then return end
 	end
 	local line = owner:GetAttribute("seal-" .. mode)
 	if not line then return false end
-	local fresh = owner:GetAttribute("used") or owner:GetAttribute("mode") ~= mode
+	local begun = owner:GetAttribute("begun") and true or false
+	local fresh = owner:GetAttribute("used") or owner:GetAttribute("mode") ~= mode or begun == (button == "Judge")
 	if fresh then
 		owner:SetAttribute("variant", owner:GetAttribute("variant") + 1)
 		owner:SetAttribute("used", nil)
+		owner:SetAttribute("first", nil)
+		owner:SetAttribute("judged", nil)
 	end
+	owner:SetAttribute("begun", button ~= "Judge")
 	owner:SetAttribute("mode", mode)
 	owner:SetAttribute("step", 0)
 	owner:SetAttribute("lead", 20)
@@ -104,9 +128,13 @@ SecureHandlerWrapScript(seal, "OnClick", main, [[
 ]])
 SecureHandlerWrapScript(consecrate, "OnClick", main, [[
 	owner:SetAttribute("consecrate", not owner:GetAttribute("consecrate"))
+	owner:SetAttribute("round", owner:GetAttribute("round") + 1)
+	owner:SetAttribute("planned", nil)
 ]])
 SecureHandlerWrapScript(role, "OnClick", main, [[
 	owner:SetAttribute("offtank", not owner:GetAttribute("offtank"))
+	owner:SetAttribute("round", owner:GetAttribute("round") + 1)
+	owner:SetAttribute("planned", nil)
 ]])
 
 -- The game moves a sequence on by spell ID, and a plain name can mean another rank than the one it
@@ -119,19 +147,44 @@ local function ranked(name)
 	return C_Spell.GetSpellIDForSpellIdentifier(full) == info.spellID and full or name
 end
 
+local STRIKE, SHIELD, JUDGE, BURN = "Holy Strike", "Holy Shield", "Judgement", "Consecration"
+-- With both switched on, Holy Strike comes a little less often: always between them would cost too many of the others.
+local ROUNDS = {
+	[""] = { STRIKE },
+	S = { SHIELD, STRIKE, STRIKE },
+	C = { BURN, STRIKE },
+	SC = { BURN, STRIKE, SHIELD, BURN, STRIKE, SHIELD, STRIKE },
+}
+local STRIKES = 3 -- Holy Strike's cooldown is the clock that puts another seal up again before it runs out
+local names = {} -- spells you have, with their rank
+
+-- The macro for a list from its "start"th spell on, without the spells you don't have; "" if none is left.
+local function sequence(list, start)
+	local spells = {}
+	for i = 0, #list - 1 do spells[#spells + 1] = names[list[(start - 1 + i) % #list + 1]] end
+	return #spells > 0 and "/castsequence reset=combat/# " .. table.concat(spells, ", ") or ""
+end
+-- The first list, with the seal after "strikes" Holy Strikes.
+local function sealList(mode, strikes)
+	if mode == "R" then return sequence({ SEALS.R, STRIKE, JUDGE }, strikes > 0 and 2 or 1) end
+	local list = {}
+	for i = 1, STRIKES do list[i] = STRIKE end
+	table.insert(list, math.min(strikes, STRIKES) + 1, SEALS[mode])
+	return sequence(list, 1)
+end
+
+local function set(attribute, value)
+	if main:GetAttribute(attribute) ~= value then main:SetAttribute(attribute, value) end
+end
 local function writeMacros()
 	if InCombatLockdown() then return end
-	local strike, judgement = ranked("Holy Strike"), ranked("Judgement")
-	main:SetAttribute("cast-H", "/cast [harm,nodead] Holy Strike")
-	main:SetAttribute("cast-S", "/cast Holy Shield")
-	main:SetAttribute("cast-C", "/cast Consecration")
-	main:SetAttribute("seal-R", "/castsequence reset=combat/# " .. ranked(SEALS.R) .. ", " .. judgement)
-	-- Holy Strike's cooldown is the clock that puts the seal up again before it runs out.
+	for _, name in ipairs({ STRIKE, SHIELD, JUDGE, BURN }) do names[name] = C_Spell.GetSpellInfo(name) and ranked(name) or nil end
+	for _, name in pairs(SEALS) do names[name] = ranked(name) end
+	for kind, list in pairs(ROUNDS) do set("round-" .. kind, sequence(list, 1)) end
+	set("net", sequence({ JUDGE, SEALS.R }, 1))
 	for mode, name in pairs(SEALS) do
-		main:SetAttribute("plain-" .. mode, "/cast " .. name)
-		if mode ~= "R" then
-			main:SetAttribute("seal-" .. mode, "/castsequence reset=combat/# " .. table.concat({ ranked(name), strike, strike, strike }, ", "))
-		end
+		set("seal-" .. mode, sealList(mode, 0))
+		set("plain-" .. mode, "/cast " .. name)
 	end
 end
 
@@ -276,7 +329,7 @@ local alarmText = alarm:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
 alarmText:SetPoint("CENTER")
 alarmText:SetText("SEAL")
 
--- The bright frame around what the next press casts. Each icon has its own, so it glides from one to the next.
+-- The white frame around the spell that will probably go off next. Each icon has its own, so it glides from one to the next.
 local function markerOn(parent, around, out)
 	local f = CreateFrame("Frame", nil, parent)
 	f:SetPoint("TOPLEFT", around, "TOPLEFT", -out, out)
@@ -409,7 +462,74 @@ local function readSeal()
 	end
 end
 
+-- Where a list is: the number of its next spell, and that spell ("seal" for any seal).
+local function place(list, number)
+	if not list or list == "" then return 1 end
+	local index, _, spell = QueryCastSequence((list:gsub("^/castsequence ", ""):gsub("#", tostring(9000 + main:GetAttribute(number)))))
+	if secret(spell) or type(spell) ~= "string" then return index end
+	if spell:find("^seal of ") then return index, "seal" end
+	return index, spell:find("^holy strike") and STRIKE or spell:find("^holy shield") and SHIELD or spell:find("^judgement") and JUDGE or spell:find("^consecration") and BURN or nil
+end
+local function firstList() return main:GetAttribute("first") or main:GetAttribute("seal-" .. main:GetAttribute("mode")) end
+local function roundKind() return (main:GetAttribute("offtank") and "" or "S") .. (main:GetAttribute("consecrate") and "C" or "") end
+local function secondList() return main:GetAttribute("planned") or main:GetAttribute("round-" .. roundKind()) end
+-- What the first list casts next: "seal", "Judgement" or "Holy Strike".
+local function inSequence()
+	if main:GetAttribute("judged") and main:GetAttribute("mode") == "R" and select(2, place(main:GetAttribute("net"), "variant")) == "seal" then return "seal" end
+	return (select(2, place(firstList(), "variant")))
+end
+
+-- Outside combat the addon can see the seal and the cooldowns, and arranges the lists for them: with a seal
+-- that lasts, Holy Strike comes first, and the second list starts at a spell that's ready.
+local startLead = LEAD
+local function isSoon(name)
+	if name == STRIKE or not names[name] then return false end
+	local info = C_Spell.GetSpellCooldown(name)
+	if not info or not info.isActive then return true end
+	if secret(info.startTime) or secret(info.duration) then return false end
+	return info.startTime + info.duration - GetTime() <= 1.5
+end
+local function plan()
+	if InCombatLockdown() or not names[SEALS.R] then return end
+	local mode = main:GetAttribute("mode")
+	local left = active and active.name == SEALS[mode] and active.ends - GetTime() or 0
+	local index, coming = place(firstList(), "variant")
+	if index > 1 and active == false and coming ~= "seal" then
+		-- the list is past the seal, but the seal is gone again: start over
+		set("variant", main:GetAttribute("variant") + 1)
+		set("used", nil)
+		set("begun", nil)
+		set("judged", nil)
+		index = 1
+	end
+	if index == 1 then
+		local strikes = mode == "R" and (left > 8 and 1 or 0) or math.max(0, math.min(STRIKES, math.floor((left - 2) / 6)))
+		if not names[STRIKE] then strikes = 0 end
+		set("first", strikes > 0 and sealList(mode, strikes) or nil)
+		startLead = strikes > 0 and LEAD or SEAL_LEAD
+		set("lead", startLead)
+	end
+	if place(secondList(), "round") == 1 then
+		local list, start = ROUNDS[roundKind()], nil
+		for i, name in ipairs(list) do
+			local after = list[i % #list + 1]
+			if startLead == LEAD and isSoon(name) or startLead ~= LEAD and name == STRIKE and isSoon(after) then
+				start = i
+				break
+			end
+		end
+		if not start and startLead ~= LEAD then
+			for i, name in ipairs(list) do if name == STRIKE then start = i break end end
+		end
+		set("planned", (start or 1) > 1 and sequence(list, start) or nil)
+	end
+end
+
 local flashes = {} -- texture: strength left
+-- When each spell went off last and how long its cooldown is. In a fight the game hides the time left, not
+-- whether a cooldown runs, so the lengths are measured.
+local lastCast, lastGlobal = {}, -9
+local lengths = { [STRIKE] = 6, [SHIELD] = 10, [JUDGE] = 8, [BURN] = 8 }
 local function noteCast(spellID)
 	local name = not secret(spellID) and C_Spell.GetSpellName(spellID)
 	if secret(name) or not name then
@@ -423,12 +543,20 @@ local function noteCast(spellID)
 		-- a seal clicked on the bar counts too, outside combat
 		if modeOf[name] and not InCombatLockdown() and main:GetAttribute("mode") ~= modeOf[name] then
 			main:SetAttribute("variant", main:GetAttribute("variant") + 1)
+			main:SetAttribute("used", nil)
+			main:SetAttribute("begun", nil)
+			main:SetAttribute("first", nil)
 			main:SetAttribute("mode", modeOf[name])
 		end
 	elseif name == "Judgement" then
 		active = false
 	end
-	if byName[name] then flashes[byName[name].flash] = .8 end
+	if name ~= JUDGE then lastGlobal = GetTime() end
+	if byName[name] then
+		flashes[byName[name].flash] = .8
+		lastCast[name] = GetTime()
+		byName[name].cooling = true
+	end
 end
 
 local function updateCooldowns()
@@ -442,7 +570,7 @@ end
 
 -- Switched off: grey, dark, with a dull red edge and OFF under it.
 local function showSwitch(cell, on)
-	cell.icon:SetDesaturated(not on)
+	cell.switchedOff = not on
 	cell.icon:SetAlpha(on and 1 or .3)
 	cell.off:SetText(on and "" or "OFF")
 	if on then cell.back:SetColorTexture(0, 0, 0, .85) else cell.back:SetColorTexture(MISSING[1], MISSING[2], MISSING[3], 1) end
@@ -469,7 +597,7 @@ local function updateIcons()
 	for _, cell in ipairs(cells) do
 		local texture = C_Spell.GetSpellTexture(cell.name)
 		if texture then cell.icon:SetTexture(texture) end
-		cell.icon:SetDesaturated(not texture)
+		cell.missing = not texture
 	end
 	local key = GetBindingKey(ACTIONS[1][1])
 	keyText:SetText(key and GetBindingText(key, 1) or "")
@@ -477,32 +605,44 @@ local function updateIcons()
 	updateRow()
 end
 
--- Where the seal line is: "seal", "Judgement" or "Holy Strike".
-local function inSequence()
-	-- the game knows where its sequence is
-	local sequence = main:GetAttribute("seal-" .. main:GetAttribute("mode"))
-	if not sequence then return end
-	sequence = sequence:gsub("^/castsequence ", ""):gsub("#", tostring(9000 + main:GetAttribute("variant")))
-	local _, _, spell = QueryCastSequence(sequence)
-	if secret(spell) or type(spell) ~= "string" then return end
-	if spell:find("^seal of ") then return "seal" end
-	return spell:find("^holy strike") and "Holy Strike" or spell:find("^judgement") and "Judgement" or nil
+-- How long until a spell can go off: exact when it's ready, otherwise worked out from its last cast.
+local function readyIn(name, now)
+	local info = C_Spell.GetSpellCooldown(name)
+	if not (info and info.isActive) then return 0 end
+	local gcd = name == JUDGE and 0 or math.max(0, lastGlobal + 1.5 - now)
+	if info.isOnGCD then return math.max(.01, gcd) end
+	return math.max(.05, gcd, (lastCast[name] or now) + (lengths[name] or 0) - now)
+end
+local function measure(now)
+	for name in pairs(lengths) do
+		local cell, info = byName[name], C_Spell.GetSpellCooldown(name)
+		if cell.cooling and not (info and info.isActive and not info.isOnGCD) then
+			cell.cooling = nil
+			local took = now - lastCast[name]
+			if took > 3 and took < 20 then lengths[name] = took end
+		end
+	end
 end
 
--- What the next press tries: the same steps as the secure code above, only looking.
-local SLOTS = { H = "Holy Strike", S = "Holy Shield", C = "Consecration" }
+-- Which spell will probably go off next: the one that's ready first, and of those the most important.
+local RANK = { [STRIKE] = 1, seal = 2, [JUDGE] = 2, [SHIELD] = 3, [BURN] = 4 }
 local function nextSpell()
-	local mode = main:GetAttribute("mode")
-	local slot = "J"
-	if (main:GetAttribute("lead") or 0) == 0 then
-		local list = main:GetAttribute((main:GetAttribute("consecrate") and "with-" or "order-") .. mode)
-		if main:GetAttribute("offtank") then list = list:gsub("S", "") end
-		local step = (main:GetAttribute("step") or 0) + 1
-		if step > #list then step = 1 end
-		slot = list:sub(step, step)
+	local now, due = GetTime(), inSequence()
+	if (main:GetAttribute("lead") or 0) > 0 and due ~= JUDGE then return due end
+	local best, soonest
+	local function consider(name)
+		if not name or name == JUDGE and active == false then return end
+		if name == JUDGE or name == STRIKE then
+			local near = C_Spell.IsSpellInRange(name, "target")
+			if not secret(near) and (near == false or near == 0) then return end
+		end
+		local wait = readyIn(name == "seal" and SEALS[main:GetAttribute("mode")] or name, now)
+		if not best or wait < soonest - .02 or wait < soonest + .02 and RANK[name] < RANK[best] then best, soonest = name, wait end
 	end
-	if slot ~= "J" then return SLOTS[slot] end
-	return inSequence()
+	consider(due)
+	consider((select(2, place(firstList(), "variant"))))
+	consider((select(2, place(secondList(), "round"))))
+	return best
 end
 
 -- The whoosh of a holy spell that fails. The button tries spells that aren't ready on purpose, so it
@@ -538,12 +678,6 @@ local function allowErrors()
 	end
 end
 
--- Whether that press can cast something: not on cooldown, and with the mana (or seal) it needs.
-local function isReady(name)
-	local info = C_Spell.GetSpellCooldown(name)
-	return not (info and info.isActive) and C_Spell.IsSpellUsable(name) ~= false
-end
-
 -- A seal that's gone without being judged: the attack key's sequence waits for Judgement (or Holy Strike)
 -- and doesn't cast the seal. The addon can see that but not change it in combat, so it warns.
 local JUDGE_TIME, GONE_TIME = 2, .4
@@ -565,10 +699,15 @@ local function sealLost(now, elapsed, fighting, due)
 	return gone >= GONE_TIME
 end
 
-local press, alpha = 0, 1
+local press, alpha, planned = 0, 1, 0
 local function animate(_, elapsed)
 	local now = GetTime()
 	local fighting = InCombatLockdown()
+	if not fighting and now >= planned then
+		planned = now + .1
+		plan()
+	end
+	measure(now)
 	if quietUntil and now >= quietUntil then allowErrors() end
 	if active and now >= active.ends then active = false end
 	local due = inSequence()
@@ -600,11 +739,20 @@ local function animate(_, elapsed)
 		flashes[texture] = strong > 0 and strong or nil
 	end
 	local coming = nextSpell()
-	byName.seal.icon:SetAlpha(due == "seal" and 1 or .3) -- bright while the seal is due
-	local aim = coming and (isReady(coming == "seal" and SEALS[main:GetAttribute("mode")] or coming) and 1 or 0) -- only what will really be cast
+	byName.seal.icon:SetAlpha((due == "seal" or coming == "seal") and 1 or .3) -- bright while the seal is due
+	-- grey during the global cooldown, except the next spell and Judgement, which doesn't wait for it
+	local global = C_Spell.GetSpellCooldown(SEALS.R)
+	global = global and global.isActive
+	for name, cell in pairs(byName) do
+		local gray = cell.missing or cell.switchedOff or global and name ~= JUDGE and name ~= coming or false
+		if gray ~= cell.gray then
+			cell.gray = gray
+			cell.icon:SetDesaturated(gray)
+		end
+	end
 	for name, marker in pairs(markers) do
 		local shown = marker.strength or 0
-		local goal = name == coming and aim or 0
+		local goal = name == coming and 1 or 0
 		shown = shown < goal and math.min(goal, shown + elapsed * 20) or math.max(goal, shown - elapsed * 7)
 		if shown ~= marker.strength then
 			marker.strength = shown
@@ -649,7 +797,8 @@ local rows = {}
 local HELP = "Keep pressing the attack key. Each press tries two spells, one when the key goes down and one when it comes up: seal or Judgement, Holy Strike, Holy Shield, and Consecration if it's on.\n\n"
 	.. "Your own seal keys work as before, and the attack key then keeps that seal up. It only judges Righteousness by itself. Judge the others with your Judgement key; the attack key puts the seal up again. In a fight this needs the keys, not a click on the bar.\n\n"
 	.. "The big icon is your seal, and the bar under it is the time left. A grey icon with a dull red edge means no seal is up. If it turns red and says SEAL, the attack key won't put the seal up by itself: press your seal key once. OT means Holy Shield is off.\n\n"
-	.. "The first small icon is the seal: bright when it's due, dark while it's up. A bright frame means the next press casts that spell. No frame means it isn't ready yet: keep pressing. The dark sweep is the global cooldown.\n\n"
+	.. "The first small icon is the seal: bright when it's due, dark while it's up. The white frame is on the spell that will probably go off next. The small icons are grey during the global cooldown, which is also the dark sweep on the big icon.\n\n"
+	.. "Holy Strike comes first. In a fight the addon can't see how long its cooldown still takes, but just before a fight it can: with a seal that's still up you start with Holy Strike and Judgement, so it pays to have a seal up before you pull.\n\n"
 	.. "A small icon on the left suggests another seal because of your mana (Wisdom under 25%, back at 40%), one on the right because of your health (Light under 50%, back at 85%).\n\n"
 	.. "Consecration breaks crowd control. Its icon is lit while it's on, and it stays on until you turn it off.\n\n"
 	.. "While this window is open the button doesn't cast, and you can drag it."
@@ -907,10 +1056,16 @@ events:SetScript("OnEvent", function(self, event, name, _, spellID)
 		-- this comes just before the fight locks the buttons
 		if window then window:Hide() end
 		main:SetAttribute("setup", nil)
-		main:SetAttribute("lead", LEAD)
+		plan()
+		main:SetAttribute("lead", startLead)
 	else
+		if event == "PLAYER_REGEN_ENABLED" then
+			-- the game starts all lists over after a fight
+			for _, attribute in ipairs({ "used", "begun", "judged", "watch", "first", "planned" }) do main:SetAttribute(attribute, nil) end
+		end
 		writeMacros()
 		readSeal()
+		plan()
 		updateIcons()
 		updateCooldowns()
 		updateShown()
@@ -920,6 +1075,6 @@ end)
 
 -- Used by the offline test only.
 if PALADINBUTTON_TEST then
-	PALADINBUTTON_TEST = { cells = byName, edge = edge, fill = fill, glow = glow, current = current, mana = manaHint, health = healthHint, track = track, row = row, role = roleText, next = nextSpell, markers = markers, sweep = sweep, ready = isReady,
+	PALADINBUTTON_TEST = { cells = byName, edge = edge, fill = fill, glow = glow, current = current, mana = manaHint, health = healthHint, track = track, row = row, role = roleText, next = nextSpell, markers = markers, sweep = sweep,
 		alarm = alarm, seal = function() return active end }
 end

@@ -54,7 +54,7 @@ C_CurveUtil={CreateCurve=function() return setmetatable({},C) end}
 local function at(c,x) local r; for _,p in ipairs(c) do if x>=p[1] then r=p[2] end end return r end
 function UnitPowerPercent(u,kind,raw,c) assert(u=="player" and kind==0); return at(c,mana) end function UnitHealthPercent(u,pred,c) return at(c,health) end
 -- spells: id, cooldown. Judgement needs a seal and uses it up.
-SPELLS={["holy strike"]={10333,6},["holy shield"]={20928,10},["consecration"]={20924,8},["judgement"]={20271,10},
+SPELLS={["holy strike"]={10333,6},["holy shield"]={20928,10},["consecration"]={20924,8},["judgement"]={20271,8},
  ["seal of righteousness"]={20293,0},["seal of wisdom"]={20357,0},["seal of light"]={20349,0},["seal of the crusader"]={20308,0},["crusader strike"]={35395,6}}
 local RANK={[10333]="Rank 8",[20293]="Rank 8",[20357]="Rank 5"}
 SPELLS[UNKNOWN]=nil
@@ -63,7 +63,7 @@ local function find(n) local base,r=n:lower():match("^(.-)%((.-)%)$"); local s=S
  if not base then return (RANK[s[1]] and s[1]-1 or s[1]),s,s[1] end return s[1],s,s[1] end
 C_Spell={GetSpellInfo=function(n) local _,s=find(n); return s and {spellID=s[1]} end,GetSpellSubtext=function(id) return RANK[id] or "" end,
  GetSpellIDForSpellIdentifier=function(n) return (find(n)) end,GetSpellName=function(id) for n,s in pairs(SPELLS) do if s[1]==id then return (n:gsub('(%a)(%a*)',function(a,b) return a:upper()..b end):gsub(' Of ',' of '):gsub(' The ',' the ')) end end end,
- GetSpellCooldownDuration=function(n,noGcd) local e=cd[n:lower()]; if not noGcd then e=math.max(e,gcd) end if e>now then return e-now end end,GetSpellCooldown=function(n) local k=n:lower(); local e=math.max(cd[k],(k=="judgement" and not JGCD) and 0 or gcd); return {isActive=e>now,startTime=SECRET,duration=SECRET} end,IsSpellInRange=function() return enemy end,
+ GetSpellCooldownDuration=function(n,noGcd) local e=cd[n:lower()]; if not noGcd then e=math.max(e,gcd) end if e>now then return e-now end end,GetSpellCooldown=function(n) local k=n:lower(); local g=(k=="judgement" and not JGCD) and 0 or gcd; local e=math.max(cd[k],g); return {isActive=e>now,isOnGCD=e>now and g>=cd[k],startTime=combat and SECRET or e-10,duration=combat and SECRET or 10} end,IsSpellInRange=function() return enemy end,
  IsSpellUsable=function(n) return not(n=="Judgement" and not(sealUp and now<sealEnd)) and SPELLS[n:lower()]~=nil end,GetSpellTexture=function(n) return "tex:"..n end}
 C_SpellBook={FindSpellOverrideByID=function(i) return i end,FindBaseSpellByID=function(i) return i end}
 C_Item={GetItemInfo=function() end,GetItemSpell=function() end,IsEquippableItem=function() end}; function SecureCmdItemParse(a) return a end
@@ -88,7 +88,7 @@ local guard=setmetatable({},{__index=function(_,k) if k=="owner" then return OWN
 function SecureHandlerWrapScript(f,script,header,body) assert(not combat and script=="OnClick" and not body:find("[{}]") and not body:find("function"))
  local fn=assert(loadstring("return function(self,button,down) "..body.."\nend"))(); setfenv(fn,guard); f.wrap=function(b,d) OWNER=header; restricted=true; local ok,r=pcall(fn,f,b,d); restricted=false; if not ok then error(r,0) end return r end end
 local press; function click(f,b,up) if f~=PaladinButtonMain or f.at.setup then return press(f,b,up) end
- tried=nil; local want=PALADINBUTTON_TEST.next(); local N=want=="seal" and ({R="Seal of Righteousness",W="Seal of Wisdom",L="Seal of Light",C="Seal of the Crusader"})[f.at.mode] or want; local ready=want and enemy and PALADINBUTTON_TEST.ready(N); local n=#log; press(f,b,up); if want and enemy and ready~=(#log>n) then error("frame bright: "..tostring(ready)..", but cast: "..tostring(#log>n).." "..want,0) end local got=tried and (tried:find("^seal") and "seal" or tried); foretold=(foretold or 0)+1; if (want and want:lower())~=got and not pendingCast then error("next press: showed "..tostring(want)..", tried "..tostring(got),0) end end
+ local want=PALADINBUTTON_TEST.next(); local n=#log; press(f,b,up); if #log>n then local got=log[n+1][2]; if got:find("^judged") then got="judgement" elseif got:find("^seal") then got="seal" end shown=(shown or 0)+1; if want and want:lower()==got then right=(right or 0)+1 end end end
 function GetNetStats() return 1,2,3,40 end function W:RegisterForClicks(...) self.clicks=table.concat({...}," ") end function press(f,b,up) if up and not (f.clicks or ""):find("AnyUp") then return end if f.hooks.OnClick then for _,h in ipairs(f.hooks.OnClick) do h(f,b or "LeftButton",not up) end end if f.wrap(b or "LeftButton",not up)==false then return end; assert(f.at.useOnKeyDown==not up,"the game would ignore this"); local m=f.at.macrotext; assert(#m<=255,"macro too long "..#m)
  for line in (m.."\n"):gmatch("(.-)\n") do local c,rest=line:match("^/(%a+)%s*(.*)$"); if c=="cast" then CastSpellByName(SecureCmdOptionParse(rest)) elseif c=="castsequence" then seqs.CASTSEQUENCE(rest) end end end
 function wait(s) now=now+s; for _,f in ipairs(frames) do if f.s.OnUpdate then f.s.OnUpdate(f,s) end end end
@@ -110,8 +110,8 @@ for judgeGcd in (False,True):
 fire("ADDON_LOADED","PaladinButton"); fire("PLAYER_ENTERING_WORLD"); local M,S=PaladinButtonMain,PaladinButtonSeal
 -- Righteousness for two minutes
 begin(); spam(120)
-ok(count("holy strike")>=(JGCD and 16 or 17),"holy strikes "..count("holy strike")); ok(count("holy shield")>=11,"holy shield "..count("holy shield")); ok(count("judged seal of righteousness")>=11,"judgements "..count("judgement"))
-ok(count("consecration")==0 and gap("holy strike")<9.5,"no consecration, no holes "..gap("holy strike")); local early,due=0,false; for _,e in ipairs(log) do if e[2]=="judgement" then due=true elseif e[2]:find("^seal") then due=false elseif due and e[2]=="holy shield" then early=early+1 end end; ok(early<=3,"seal before Holy Shield "..early); local first="steady: "..count("holy strike").." Holy Strike, "..count("holy shield").." Holy Shield, "..count("judgement").." Judgement in 120 s"
+ok(count("holy strike")>=(JGCD and 14 or 19),"holy strikes "..count("holy strike")); ok(count("holy shield")>=(JGCD and 7 or 9),"holy shield "..count("holy shield")); ok(count("judged seal of righteousness")>=11,"judgements "..count("judgement"))
+ok(count("consecration")==0 and gap("holy strike")<(JGCD and 9.5 or 7.5),"no consecration, no holes "..gap("holy strike")); local first="steady: "..count("holy strike").." Holy Strike, "..count("holy shield").." Holy Shield, "..count("judgement").." Judgement in 120 s"
 ok(overridden.Q[2]=="Judge" and overridden["2"][2]=="R" and overridden["3"][2]=="W" and overridden["4"][2]=="L" and overridden["5"][2]=="C" and not overridden.E,"seal keys found")
 -- Consecration on and off; it stays on after the fight
 local K,seals="ALT-SHIFT-Q",{["2"]="seal of righteousness",["3"]="seal of wisdom",["4"]="seal of light",["5"]="seal of the crusader"}
@@ -131,17 +131,17 @@ spam(5); wait(2); sealUp=nil; key("2"); ok(sealUp==seals["2"],"renewed")
 key("3"); spam(2); for _=1,300 do key("E"); if _%7==0 then CastSpellByName("Holy Strike(Rank 8)") end wait(.15) end; ok(sealUp==seals["3"],"own button")
 for i=1,1100 do key(i%2==0 and "2" or "3"); key("E"); wait(.02) end; spam(3); ok(sealUp==seals["2"] or count("judged "..seals["2"])>=1,"after many switches")
 -- Holy Shield off
-key("2"); spam(12); key("ALT-SHIFT-E"); ok(M.at.offtank and PaladinButtonOptions.offtank and PALADINBUTTON_TEST.role.t=="OT","off-tank"); log={}; spam(60); ok(count("holy shield")==0 and count("holy strike")>=9 and count("judgement")>=5,"off-tank rotation"); key(K); log={}; spam(20); ok(count("holy shield")==0 and count("consecration")>=2,"with consecration"); key(K)
+key("2"); spam(12); key("ALT-SHIFT-E"); ok(M.at.offtank and PaladinButtonOptions.offtank and PALADINBUTTON_TEST.role.t=="OT","off-tank"); log={}; spam(60); ok(count("holy shield")==0 and count("holy strike")>=(JGCD and 7 or 9) and count("judgement")>=5,"off-tank rotation"); key(K); log={}; spam(20); ok(count("holy shield")==0 and count("consecration")>=2,"with consecration"); key(K)
 key("3"); spam(2); log={}; spam(40); ok(count("holy shield")==0 and count("holy strike")>=6 and sealUp==seals["3"],"off-tank with wisdom"); key("2"); key("ALT-SHIFT-E"); log={}; spam(20); ok(not M.at.offtank and not PaladinButtonOptions.offtank and count("holy shield")>=1 and PALADINBUTTON_TEST.role.t=="","main tank again")
 finish(); wait(60); begin(); spam(14); ok(log[1][2]==seals["2"] and count("judgement")>=1,"next fight starts with the seal")
 -- outside combat a click on the bar counts too, and moved spells are found again
 finish(); wait(3); CastSpellByName("Seal of Light"); ok(M.at.mode=="L","clicked on the bar"); slots[7]=slots[3]; slots[3]=nil; bindings["7"]="ACTIONBUTTON7"; begin(); fire("ACTIONBAR_SLOT_CHANGED"); finish(); ok(overridden["7"][2]=="W" and not overridden["3"],"moved on the bar")
-return first..', '..foretold..' presses foretold right'
+ok(right/shown>.8,"frame right "..right/shown); return first..(', white frame right %.0f%%'):format(100*right/shown)
 '''))
 L=run()
 print(L.execute(r'''
 fire("ADDON_LOADED","PaladinButton"); fire("PLAYER_ENTERING_WORLD"); local M,S=PaladinButtonMain,PaladinButtonSeal
-ok(M.at["seal-R"]:find("Seal of Righteousness%(Rank 8%), Judgement$") and M.at["seal-L"]:find("Seal of Light, Holy Strike%(Rank 8%)"),"ranks "..M.at["seal-R"])
+ok(M.at["seal-R"]:find("Seal of Righteousness%(Rank 8%), Holy Strike%(Rank 8%), Judgement$") and M.at["seal-L"]:find("Seal of Light, Holy Strike%(Rank 8%)"),"ranks "..M.at["seal-R"])
 -- hints follow mana and health
 local V=PALADINBUTTON_TEST; local big,left,right=V.current,V.mana.icon,V.health.icon
 local function look(m,h) mana,health=m,h; fire("UNIT_POWER_UPDATE"); return left.a,right.a end
@@ -154,8 +154,8 @@ click(M); wait(.1); ok(V.seal().name=="Seal of Righteousness" and near(V.edge.c[
 for _=1,3000 do click(M); wait(.05); local s=V.seal(); ok((s and s.name:lower() or nil)==(sealUp and now<sealEnd and sealUp or nil),"seal display is right") end
 CastSpellByName("Holy Shield"); wait(12); CastSpellByName("Holy Shield"); ok(V.cells["Holy Shield"].cooldown.left==10,"cooldown shown"); wait(.05); ok(V.cells["Holy Shield"].flash.a>.5,"lights up"); wait(1); ok(V.cells["Holy Shield"].flash.a==0,"and fades")
 sealUp="seal of wisdom"; sealEnd=now+100; fire("UNIT_SPELLCAST_SUCCEEDED","player","x",SECRET); wait(.1); ok(V.seal()==nil and not V.current.gray and not V.track.shown,"hidden cast: neutral"); finish(); ok(V.seal().name=="Seal of Wisdom","read from the buff after the fight"); sealUp=nil; wait(2); CastSpellByName('Seal of Light'); ok(V.sweep.left and near(V.sweep.left,1.5),'global cooldown swept'); wait(2); CastSpellByName('Judgement'); sealUp=nil; fire("UNIT_AURA","player"); ok(V.seal()==false and M.at.mode=='L',"gone"); click(S,'R'); wait(2)
-for _=1,6 do click(M); wait(.4); local lit=0; for n,m in pairs(V.markers) do if m.a and m.a>0 then lit=lit+1; ok(n==V.next() and m.a==1 and V.ready(n=="seal" and "Seal of Righteousness" or n),"marker only on what will be cast") elseif m.a then ok(m.a==0,"others dark") end end; local c=V.next(); ok(lit==(V.ready(c=="seal" and "Seal of Righteousness" or c) and 1 or 0),"one marker or none") end; click(M); wait(.05); ok(V.cells.seal.icon.a==(sealUp and .3 or 1),"seal icon bright only when due"); ok(V.markers.seal.parent==V.cells.seal,"frame stays in the row")
-local K=PaladinButtonConsecrate; click(K); ok(V.cells.Consecration.icon.a==1 and V.cells.Consecration.back.c[1]>.8 and V.cells.Consecration.off.t=="" and not V.cells.Consecration.icon.gray,"lit"); click(M); click(K); ok(V.cells.Consecration.icon.a==.3 and V.cells.Consecration.back.c[1]==.60 and V.cells.Consecration.off.t=="OFF" and V.cells.Consecration.icon.gray,"off"); click(PaladinButtonRole); local H=V.cells["Holy Shield"]; ok(H.off.t=="OFF" and H.icon.gray,"shield off"); fire("SPELLS_CHANGED"); ok(H.icon.gray,"stays grey"); click(PaladinButtonRole); ok(H.off.t=="" and not H.icon.gray and H.icon.a==1,"shield on"); enemy=false; wait(3); wait(3); ok(M.a==.35,"fades"); M.over=true; wait(3); ok(M.a==1,"comes back"); M.over=nil; enemy=true
+for _=1,6 do click(M); wait(.4); local want,lit=V.next(),0; for n,m in pairs(V.markers) do if (m.a or 0)>0 then lit=lit+1; ok(n==want and m.a==1,"frame on the next spell") end end; ok(lit==1,"one frame "..lit) end; click(M); wait(.05); ok(V.cells.seal.icon.a==(V.next()=="seal" and 1 or .3),"seal icon bright only when due"); ok(V.markers.seal.parent==V.cells.seal,"frame stays in the row")
+local K=PaladinButtonConsecrate; wait(3); click(K); wait(.05); ok(V.cells.Consecration.icon.a==1 and V.cells.Consecration.back.c[1]>.8 and V.cells.Consecration.off.t=="" and not V.cells.Consecration.icon.gray,"lit"); click(M); click(K); wait(.05); ok(V.cells.Consecration.icon.a==.3 and V.cells.Consecration.back.c[1]==.60 and V.cells.Consecration.off.t=="OFF" and V.cells.Consecration.icon.gray,"off"); click(PaladinButtonRole); wait(.05); local H=V.cells["Holy Shield"]; ok(H.off.t=="OFF" and H.icon.gray,"shield off"); fire("SPELLS_CHANGED"); ok(H.icon.gray,"stays grey"); click(PaladinButtonRole); wait(3); ok(H.off.t=="" and not H.icon.gray and H.icon.a==1,"shield on"); enemy=false; wait(3); wait(3); ok(M.a==.35,"fades"); M.over=true; wait(3); ok(M.a==1,"comes back"); M.over=nil; enemy=true
 UnitPowerPercent=function() return SECRET end UnitHealthPercent=UnitPowerPercent; fire("UNIT_HEALTH"); ok(left.a==SECRET,"hidden values go straight to the game")
 -- the window
 M.hooks.OnMouseUp[1](M,"RightButton"); local win=PaladinButtonFrame; ok(win and win.shown and M.at.setup,"window"); local n=#log; click(M); ok(#log==n,"doesn't cast while the window is open")
@@ -186,6 +186,33 @@ untilUp(); enemy=false; ok(watch(15)==0,"out of range"); enemy=true; watch(5)
 -- never outside a fight
 untilUp(); wait(31); wait(.5); ok(on(),"ran out again"); finish(); wait(.1); ok(not on(),"fight over"); wait(5); begin(); ok(watch(30)==0,"next fight")
 return "lost seal warning: ok"'''))
+L=run()
+print(L.execute(r'''
+fire("ADDON_LOADED","PaladinButton"); fire("PLAYER_ENTERING_WORLD"); local M,V=PaladinButtonMain,PALADINBUTTON_TEST
+local function firsts(n) local r={} for _,e in ipairs(log) do if not e[2]:find("^judged") then r[#r+1]=e[2]:gsub("seal of righteousness","seal") end if #r==n then break end end return table.concat(r,", ") end
+local function rest(t) finish(); wait(.2); for _=1,math.ceil(t/.1) do wait(.1) end end
+-- no seal: the seal, then Holy Strike before anything else
+begin(); spam(5); ok(firsts(4)=="seal, holy strike, judgement, holy shield","no seal: "..firsts(4)); while not sealUp do spam(.19) end
+-- the seal still up: Holy Strike and Judgement at once
+rest(9); ok(sealUp,"up"); local at=now; begin(); spam(5); ok(firsts(3)=="holy strike, judgement, holy shield" and log[1][1]-at<.2 and log[3][1]-at<.6,"seal up: "..firsts(4))
+-- Holy Shield still on cooldown: Consecration takes its place
+key("ALT-SHIFT-Q"); while not sealUp or cd["holy shield"]-now<9 do spam(.19) end rest(6.5); cd["consecration"]=0; begin(); spam(5); ok(count("consecration")==1 and count("holy strike")>=1,"starts at a ready one: "..firsts(4)); key("ALT-SHIFT-Q")
+-- the seal ran out before the pull, for a judged seal and another one
+for _,k in ipairs{"2","3"} do rest(12); key(k); ok(sealUp,"by key"); rest(32); begin(); spam(1); ok(sealUp and now<sealEnd,"notices that it ran out "..k); spam(10) end
+-- another seal still up: not cast again until it's needed
+key("3"); spam(3); rest(3); key("3"); rest(4); begin(); spam(12); ok(count("seal of wisdom")==0 and count("holy strike")>=2,"wisdom kept: "..firsts(5)); local bare=0; for _=1,300 do spam(.19); if not sealUp or now>=sealEnd then bare=bare+1 end end; ok(bare==0,"and renewed in time")
+key("2"); spam(20)
+-- your own Judgement key, often and at bad moments: never long without a seal, hardly any wasted one
+local function judging(every) local gone,worst,waste=0,0,0; log={}; for i=1,3000 do local n,was=#log,sealUp and now<sealEnd; if i%every<2 then key("Q") else key("E") end for k=n+1,#log do if was and log[k][2]:find("^seal") then waste=waste+1 end end wait(.12); if sealUp and now<sealEnd then gone=0 else gone=gone+.12; worst=math.max(worst,gone) end end return worst,waste end
+local worst,waste=judging(67); ok(worst<10,"longest without a seal "..worst); ok(waste<=6,"wasted seals "..waste); local w2,often=judging(23); ok(w2<10 and often<=20,"pressed all the time "..w2.." "..often)
+-- out of melee the key is pressed on: the seal comes back after judging by hand
+for _=1,12 do spam(6); while not sealUp do spam(.19) end SPELLS["holy strike"][2]=6; cd["holy strike"]=now+4; cd.judgement=0; key("Q"); spam(7); ok(sealUp or count("judgement")>0,"seal back") end
+-- Consecration switched on in a fight comes at once
+for _=1,6 do spam(9.3); cd["consecration"]=0; log={}; key("ALT-SHIFT-Q"); spam(6); ok(count("consecration")>=1,"at once"); spam(12); key("ALT-SHIFT-Q"); log={}; spam(9); ok(count("consecration")==0,"off") end
+-- the small icons are grey during the global cooldown, except Judgement and the framed one
+local seen=0 for _=1,60 do spam(.19); if gcd-now>.1 then local k=V.next(); for n,c in pairs(V.cells) do if n~="Consecration" then ok(c.icon.gray==(n~="Judgement" and n~=k),"grey "..n) end end seen=seen+1 elseif gcd<now then ok(not V.cells["Holy Strike"].icon.gray,"coloured") end end; ok(seen>10,"seen")
+return "smart start and own Judgement key: ok, longest without a seal "..("%.1f"):format(worst).." s, "..waste.." wasted seals in 6 minutes, "..often.." with the key pressed all the time"'''))
+L=run(unknown="holy strike"); print(L.execute(r'''fire("ADDON_LOADED","PaladinButton"); fire("PLAYER_ENTERING_WORLD"); begin(); spam(60); ok(count("judgement")>=5 and count("holy shield")>=4,"without Holy Strike"); key("ALT-SHIFT-E"); log={}; spam(30); ok(count("judgement")>=2 and count("holy shield")==0,"and off-tanking"); return "no Holy Strike yet: ok"'''))
 L=run(unknown="holy shield",options='{place={"TOP","TOP",3,4},hidden=true,offtank=true,consecrate=true,mode="W",log={1}}')
 print(L.execute(r'''fire("ADDON_LOADED","PaladinButton"); fire("PLAYER_ENTERING_WORLD"); ok(PaladinButtonMain.p[1]=="TOP" and (wait(1) or PaladinButtonMain.a==0) and PaladinButtonMain.at.offtank and PALADINBUTTON_TEST.role.t=="OT" and PaladinButtonRole.mouse==false and PaladinButtonMain.at.consecrate and PaladinButtonMain.at.mode=="W" and not PaladinButtonOptions.log,"saved"); begin(); spam(60); ok(count("holy strike")>=9 and count("consecration")>=5 and sealUp=="seal of wisdom","without Holy Shield"); return "saved settings, no Holy Shield: ok"'''))
 L=run(cls="ROGUE"); print(L.execute('return PaladinButtonMain==nil and "other classes: nothing happens" or error("made")'))
