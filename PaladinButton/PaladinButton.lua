@@ -179,6 +179,24 @@ keyText:SetPoint("TOPRIGHT", -1, -2)
 local roleText = view:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
 roleText:SetPoint("BOTTOMLEFT", 2, 2)
 
+-- The bright frame around what the next press tries. Each icon has its own, so it glides from one to the next.
+local function markerOn(parent, around, out)
+	local f = CreateFrame("Frame", nil, parent)
+	f:SetPoint("TOPLEFT", around, "TOPLEFT", -out, out)
+	f:SetPoint("BOTTOMRIGHT", around, "BOTTOMRIGHT", out, -out)
+	f:SetFrameLevel(parent:GetFrameLevel() + 6)
+	for _, side in ipairs({ { "TOPLEFT", "TOPRIGHT", 0, 2 }, { "BOTTOMLEFT", "BOTTOMRIGHT", 0, 2 }, { "TOPLEFT", "BOTTOMLEFT", 2, 0 }, { "TOPRIGHT", "BOTTOMRIGHT", 2, 0 } }) do
+		local line = f:CreateTexture(nil, "OVERLAY")
+		line:SetPoint(side[1])
+		line:SetPoint(side[2])
+		if side[3] > 0 then line:SetWidth(side[3]) else line:SetHeight(side[4]) end
+		line:SetColorTexture(1, .96, .84, 1)
+	end
+	f:SetAlpha(0)
+	return f
+end
+local markers = { seal = markerOn(view, view, 3) } -- spell name, or "seal" for the big icon
+
 -- time left on the seal
 local track = CreateFrame("Frame", nil, view)
 track:SetSize(SIZE, 4)
@@ -215,6 +233,7 @@ for i, name in ipairs({ "Holy Strike", "Holy Shield", "Judgement", "Consecration
 	top:SetAllPoints()
 	top:SetFrameLevel(cell.cooldown:GetFrameLevel() + 2)
 	cell.flash = flashOn(top, top)
+	markers[name] = markerOn(cell, cell, 2)
 	cells[i], byName[name] = cell, cell
 end
 
@@ -338,6 +357,29 @@ local function updateIcons()
 	updateRow()
 end
 
+-- What the next press tries: the same steps as the secure code above, only looking.
+local SLOTS = { H = "Holy Strike", S = "Holy Shield", C = "Consecration" }
+local function nextSpell()
+	local mode = main:GetAttribute("mode")
+	local slot = "J"
+	if (main:GetAttribute("lead") or 0) == 0 then
+		local list = main:GetAttribute(((withConsecration or IsShiftKeyDown()) and "with-" or "order-") .. mode)
+		if main:GetAttribute("offtank") then list = list:gsub("S", "") end
+		local step = (main:GetAttribute("step") or 0) + 1
+		if step > #list then step = 1 end
+		slot = list:sub(step, step)
+	end
+	if slot ~= "J" then return SLOTS[slot] end
+	-- the game knows where its sequence is
+	local sequence = main:GetAttribute("seal-" .. mode)
+	if not sequence then return end
+	sequence = sequence:gsub("^/castsequence ", ""):gsub("#", tostring(9000 + main:GetAttribute("variant")))
+	local _, _, spell = QueryCastSequence(sequence)
+	if secret(spell) or type(spell) ~= "string" then return end
+	if spell:find("^seal of ") then return "seal" end
+	return spell:find("^holy strike") and "Holy Strike" or spell:find("^judgement") and "Judgement" or nil
+end
+
 local press, alpha = 0, 1
 local function animate(_, elapsed)
 	local now = GetTime()
@@ -369,6 +411,16 @@ local function animate(_, elapsed)
 		texture:SetAlpha(math.max(0, strong))
 		flashes[texture] = strong > 0 and strong or nil
 	end
+	local coming = nextSpell()
+	for name, marker in pairs(markers) do
+		local shown = marker.strength or 0
+		shown = name == coming and math.min(1, shown + elapsed * 20) or math.max(0, shown - elapsed * 7)
+		if shown ~= marker.strength then
+			marker.strength = shown
+			marker:SetAlpha(shown)
+		end
+	end
+
 	-- the icon gives way when pressed
 	press = math.max(0, press - elapsed * 7)
 	local size = SIZE - 5 * press
@@ -404,7 +456,7 @@ local rows = {}
 local HELP = "Keep pressing the attack key. Each press tries one spell: seal or Judgement, Holy Strike, Holy Shield. After a Judgement it puts the seal up again.\n\n"
 	.. "As off-tank it leaves out Holy Shield, and the button says OT.\n\n"
 	.. "With Wisdom or Light it doesn't judge, so the seal stays up.\n\n"
-	.. "The big icon is the seal you chose, and the bar under it is the time left on your seal. A grey icon with a dull red edge means no seal is up. The row below shows the cooldowns, and a spell lights up when it's cast.\n\n"
+	.. "The big icon is the seal you chose, and the bar under it is the time left on your seal. A grey icon with a dull red edge means no seal is up. The row below shows the cooldowns, and a spell lights up when it's cast. The bright frame is what your next press tries; on the big icon that means the seal.\n\n"
 	.. "A small icon on the left means your mana suggests another seal (Wisdom under 25%, back at 40%). One on the right is about your health (Light under 50%, back at 85%).\n\n"
 	.. "The attack key itself can't see your seal. If it ran out and nothing gets judged, press the seal key twice.\n\n"
 	.. "Consecration also hits enemies under crowd control: only hold Shift when none are near.\n\n"
@@ -658,6 +710,6 @@ end)
 
 -- Used by the offline test only.
 if PALADINBUTTON_TEST then
-	PALADINBUTTON_TEST = { cells = byName, edge = edge, fill = fill, glow = glow, current = current, mana = manaHint, health = healthHint, track = track, row = row, role = roleText,
+	PALADINBUTTON_TEST = { cells = byName, edge = edge, fill = fill, glow = glow, current = current, mana = manaHint, health = healthHint, track = track, row = row, role = roleText, next = nextSpell, markers = markers,
 		seal = function() return active end }
 end
