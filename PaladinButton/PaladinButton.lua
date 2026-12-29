@@ -173,10 +173,20 @@ shine:SetPoint("TOPLEFT")
 shine:SetPoint("BOTTOMRIGHT", view, "RIGHT")
 shine:SetTexture("Interface\\Buttons\\WHITE8X8")
 shine:SetGradient("VERTICAL", CreateColor(1, 1, 1, 0), CreateColor(1, 1, 1, .13))
-local mainFlash = flashOn(view, view)
-local keyText = view:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+-- the global cooldown, taken from a seal because seals have no cooldown of their own
+local sweep = CreateFrame("Cooldown", nil, view, "CooldownFrameTemplate")
+sweep:SetAllPoints()
+sweep:SetDrawEdge(true)
+sweep:SetDrawBling(false)
+sweep:SetSwipeColor(0, 0, 0, .55)
+sweep:SetHideCountdownNumbers(true)
+local over = CreateFrame("Frame", nil, view)
+over:SetAllPoints()
+over:SetFrameLevel(sweep:GetFrameLevel() + 2)
+local mainFlash = flashOn(over, over)
+local keyText = over:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
 keyText:SetPoint("TOPRIGHT", -1, -2)
-local roleText = view:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+local roleText = over:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
 roleText:SetPoint("BOTTOMLEFT", 2, 2)
 
 -- The bright frame around what the next press tries. Each icon has its own, so it glides from one to the next.
@@ -323,6 +333,8 @@ local function noteCast(spellID)
 end
 
 local function updateCooldowns()
+	local gcd = C_Spell.GetSpellCooldownDuration(SEALS.R, false)
+	if gcd then sweep:SetCooldownFromDurationObject(gcd) else sweep:Clear() end
 	for _, cell in ipairs(cells) do
 		local duration = C_Spell.GetSpellCooldownDuration(cell.name, true)
 		if duration then cell.cooldown:SetCooldownFromDurationObject(duration) else cell.cooldown:Clear() end
@@ -413,6 +425,13 @@ local function allowErrors()
 	end
 end
 
+-- Whether that press can cast something: not on cooldown, and with the mana (or seal) it needs.
+local function isReady(name)
+	local info = C_Spell.GetSpellCooldown(name)
+	return not (info and info.isActive) and C_Spell.IsSpellUsable(name) ~= false
+end
+
+local WAITING = .35 -- the frame's strength while the spell isn't ready
 local press, alpha = 0, 1
 local function animate(_, elapsed)
 	local now = GetTime()
@@ -446,9 +465,11 @@ local function animate(_, elapsed)
 		flashes[texture] = strong > 0 and strong or nil
 	end
 	local coming = nextSpell()
+	local aim = coming and (isReady(coming == "seal" and SEALS[main:GetAttribute("mode")] or coming) and 1 or WAITING)
 	for name, marker in pairs(markers) do
 		local shown = marker.strength or 0
-		shown = name == coming and math.min(1, shown + elapsed * 20) or math.max(0, shown - elapsed * 7)
+		local goal = name == coming and aim or 0
+		shown = shown < goal and math.min(goal, shown + elapsed * 20) or math.max(goal, shown - elapsed * 7)
 		if shown ~= marker.strength then
 			marker.strength = shown
 			marker:SetAlpha(shown)
@@ -490,7 +511,7 @@ local rows = {}
 local HELP = "Keep pressing the attack key. Each press tries one spell: seal or Judgement, Holy Strike, Holy Shield. After a Judgement it puts the seal up again.\n\n"
 	.. "As off-tank it leaves out Holy Shield, and the button says OT.\n\n"
 	.. "With Wisdom or Light it doesn't judge, so the seal stays up.\n\n"
-	.. "The big icon is the seal you chose, and the bar under it is the time left on your seal. A grey icon with a dull red edge means no seal is up. The row below shows the cooldowns, and a spell lights up when it's cast. The bright frame is what your next press tries; on the big icon that means the seal.\n\n"
+	.. "The big icon is the seal you chose, and the bar under it is the time left on your seal. A grey icon with a dull red edge means no seal is up. The row below shows the cooldowns, and a spell lights up when it's cast. The bright frame is what your next press tries; on the big icon that means the seal. It's dim while that spell isn't ready. The dark sweep over the big icon is the global cooldown.\n\n"
 	.. "A small icon on the left means your mana suggests another seal (Wisdom under 25%, back at 40%). One on the right is about your health (Light under 50%, back at 85%).\n\n"
 	.. "The attack key itself can't see your seal. If it ran out and nothing gets judged, press the seal key twice.\n\n"
 	.. "Consecration also hits enemies under crowd control: only hold Shift when none are near.\n\n"
@@ -747,6 +768,6 @@ end)
 
 -- Used by the offline test only.
 if PALADINBUTTON_TEST then
-	PALADINBUTTON_TEST = { cells = byName, edge = edge, fill = fill, glow = glow, current = current, mana = manaHint, health = healthHint, track = track, row = row, role = roleText, next = nextSpell, markers = markers,
+	PALADINBUTTON_TEST = { cells = byName, edge = edge, fill = fill, glow = glow, current = current, mana = manaHint, health = healthHint, track = track, row = row, role = roleText, next = nextSpell, markers = markers, sweep = sweep, ready = isReady,
 		seal = function() return active end }
 end

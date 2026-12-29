@@ -56,7 +56,8 @@ local function find(n) local base,r=n:lower():match("^(.-)%((.-)%)$"); local s=S
  if not base then return (RANK[s[1]] and s[1]-1 or s[1]),s,s[1] end return s[1],s,s[1] end
 C_Spell={GetSpellInfo=function(n) local _,s=find(n); return s and {spellID=s[1]} end,GetSpellSubtext=function(id) return RANK[id] or "" end,
  GetSpellIDForSpellIdentifier=function(n) return (find(n)) end,GetSpellName=function(id) for n,s in pairs(SPELLS) do if s[1]==id then return (n:gsub('(%a)(%a*)',function(a,b) return a:upper()..b end):gsub(' Of ',' of '):gsub(' The ',' the ')) end end end,
- GetSpellCooldownDuration=function(n,noGcd) assert(noGcd==true); local e=cd[n:lower()]; if e>now then return e-now end end,GetSpellTexture=function(n) return "tex:"..n end}
+ GetSpellCooldownDuration=function(n,noGcd) local e=cd[n:lower()]; if not noGcd then e=math.max(e,gcd) end if e>now then return e-now end end,GetSpellCooldown=function(n) local k=n:lower(); local e=math.max(cd[k],(k=="judgement" and not JGCD) and 0 or gcd); return {isActive=e>now,startTime=SECRET,duration=SECRET} end,
+ IsSpellUsable=function(n) return not(n=="Judgement" and not(sealUp and now<sealEnd)) and SPELLS[n:lower()]~=nil end,GetSpellTexture=function(n) return "tex:"..n end}
 C_SpellBook={FindSpellOverrideByID=function(i) return i end,FindBaseSpellByID=function(i) return i end}
 C_Item={GetItemInfo=function() end,GetItemSpell=function() end,IsEquippableItem=function() end}; function SecureCmdItemParse(a) return a end
 C_GameRules={GetActiveGameMode=function() return 0 end}
@@ -68,7 +69,7 @@ function CastSpellByName(n) tried=n:lower():gsub('%(.*','')
  local offGcd=n=="judgement" and not JGCD
  if now<cd[n] or (now<gcd and not offGcd) or (n=="judgement" and (not enemy or not sealUp or now>=sealEnd)) then return end
  fire("UNIT_SPELLCAST_SENT","player","t",id,s[1])
- cd[n]=now+s[2]; fire("SPELL_UPDATE_COOLDOWN"); if not offGcd then gcd=now+1.5 end
+ cd[n]=now+s[2]; if not offGcd then gcd=now+1.5 end fire("SPELL_UPDATE_COOLDOWN")
  if n:find("^seal") then sealUp,sealEnd=n,now+30 elseif n=="judgement" then judged=sealUp; log[#log+1]={now,"judged "..sealUp}; sealUp=nil end
  log[#log+1]={now,n}; fire("UNIT_SPELLCAST_SUCCEEDED","player",id,s[1])
 end
@@ -80,7 +81,7 @@ local guard=setmetatable({},{__index=function(_,k) if k=="owner" then return OWN
 function SecureHandlerWrapScript(f,script,header,body) assert(not combat and script=="OnClick" and not body:find("[{}]") and not body:find("function"))
  local fn=assert(loadstring("return function(self,button,down) "..body.."\nend"))(); setfenv(fn,guard); f.wrap=function(b,d) OWNER=header; restricted=true; local ok,r=pcall(fn,f,b,d); restricted=false; if not ok then error(r,0) end return r end end
 local press; function click(f,b) if f~=PaladinButtonMain or b=="Consecrate" or f.at.setup then return press(f,b) end
- tried=nil; local want=PALADINBUTTON_TEST.next(); press(f,b); local got=tried and (tried:find("^seal") and "seal" or tried); foretold=(foretold or 0)+1; if (want and want:lower())~=got and not pendingCast then error("next press: showed "..tostring(want)..", tried "..tostring(got),0) end end
+ tried=nil; local want=PALADINBUTTON_TEST.next(); local N=want=="seal" and ({R="Seal of Righteousness",W="Seal of Wisdom",L="Seal of Light"})[f.at.mode] or want; local ready=want and enemy and PALADINBUTTON_TEST.ready(N); local n=#log; press(f,b); if want and enemy and ready~=(#log>n) then error("frame bright: "..tostring(ready)..", but cast: "..tostring(#log>n).." "..want,0) end local got=tried and (tried:find("^seal") and "seal" or tried); foretold=(foretold or 0)+1; if (want and want:lower())~=got and not pendingCast then error("next press: showed "..tostring(want)..", tried "..tostring(got),0) end end
 function press(f,b) if f.hooks.OnClick then for _,h in ipairs(f.hooks.OnClick) do h(f,b or "LeftButton") end end if f.wrap(b or "LeftButton",true)==false then return end; local m=f.at.macrotext; assert(#m<=255,"macro too long "..#m)
  for line in (m.."\n"):gmatch("(.-)\n") do local c,rest=line:match("^/(%a+)%s*(.*)$"); if c=="cast" then CastSpellByName(SecureCmdOptionParse(rest)) elseif c=="castsequence" then seqs.CASTSEQUENCE(rest) end end end
 function wait(s) now=now+s; for _,f in ipairs(frames) do if f.s.OnUpdate then f.s.OnUpdate(f,s) end end end
@@ -142,8 +143,8 @@ wait(1); ok(V.seal()==false and V.glow.a==0 and not V.current.gray and near(V.ed
 click(M); wait(.1); ok(V.seal().name=="Seal of Righteousness" and near(V.edge.c[1],gold) and not V.current.gray and V.fill.width>43 and V.glow.a==.45,"seal shown"); wait(15); ok(V.fill.width>20 and V.fill.width<24,"half the time "..V.fill.width)
 for _=1,3000 do click(M); wait(.05); local s=V.seal(); ok((s and s.name:lower() or nil)==(sealUp and now<sealEnd and sealUp or nil),"seal display is right") end
 CastSpellByName("Holy Shield"); wait(12); CastSpellByName("Holy Shield"); ok(V.cells["Holy Shield"].cooldown.left==10,"cooldown shown"); wait(.05); ok(V.cells["Holy Shield"].flash.a>.5,"lights up"); wait(1); ok(V.cells["Holy Shield"].flash.a==0,"and fades")
-sealUp="seal of wisdom"; sealEnd=now+100; fire("UNIT_SPELLCAST_SUCCEEDED","player","x",SECRET); wait(.1); ok(V.seal()==nil and not V.current.gray and not V.track.shown,"hidden cast: neutral"); finish(); ok(V.seal().name=="Seal of Wisdom","read from the buff after the fight"); sealUp=nil; fire("UNIT_AURA","player"); ok(V.seal()==false,"gone")
-for _=1,6 do click(M); wait(.4); local lit=0; for n,m in pairs(V.markers) do if m.a and m.a>.99 then lit=lit+1; ok(n==V.next(),"marker on the next one") elseif m.a then ok(m.a==0,"others dark") end end; ok(lit==1,"one marker") end
+sealUp="seal of wisdom"; sealEnd=now+100; fire("UNIT_SPELLCAST_SUCCEEDED","player","x",SECRET); wait(.1); ok(V.seal()==nil and not V.current.gray and not V.track.shown,"hidden cast: neutral"); finish(); ok(V.seal().name=="Seal of Wisdom","read from the buff after the fight"); sealUp=nil; wait(2); CastSpellByName('Seal of Light'); ok(V.sweep.left and near(V.sweep.left,1.5),'global cooldown swept'); wait(2); CastSpellByName('Judgement'); sealUp=nil; fire("UNIT_AURA","player"); ok(V.seal()==false,"gone")
+for _=1,6 do click(M); wait(.4); local lit=0; for n,m in pairs(V.markers) do if m.a and m.a>0 then lit=lit+1; ok(n==V.next() and math.abs(m.a-(V.ready(n=="seal" and "Seal of Righteousness" or n) and 1 or .35))<.01,"marker on the next one, dim when it waits") elseif m.a then ok(m.a==0,"others dark") end end; ok(lit==1,"one marker") end
 shift=true; fire("MODIFIER_STATE_CHANGED"); ok(V.cells.Consecration.icon.a==1,"shift"); shift=false; fire("MODIFIER_STATE_CHANGED"); ok(V.cells.Consecration.icon.a==.3,"no shift"); enemy=false; wait(3); wait(3); ok(M.a==.35,"fades"); M.over=true; wait(3); ok(M.a==1,"comes back"); M.over=nil; enemy=true
 UnitPowerPercent=function() return SECRET end UnitHealthPercent=UnitPowerPercent; fire("UNIT_HEALTH"); ok(left.a==SECRET,"hidden values go straight to the game")
 -- the window
