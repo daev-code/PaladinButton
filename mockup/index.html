@@ -142,8 +142,8 @@ function makeGame(set){
   if(g.used||g.mode!==mode){g.fresh(mode);g.used=true}else g.lead=set.keyLead;
   g.cast(n)};
  g.fresh=mode=>{g.mode=mode;g.pos=0;g.step=0;g.used=false;g.lead=set.keyLead;g.jtries=0};
- g.start=()=>{g.fight=true;g.lead=set.lead;g.from=g.now;g.lost=0;g.fought=0;g.sealed=0;g.sealLog=[];g.right=g.guessed=0;g.trim=[];g.log=[];g.lostLog=[]};
- g.stop=()=>{g.sealTo=g.now;g.fight=false;g.pos=0;g.used=false;g.shown=g.up()?g.seal:false;g.shownEnd=g.sealEnd};
+ g.start=()=>{g.fight=true;g.lead=set.lead;g.from=g.now;g.lost=0;g.fought=0;g.sealed=0;g.since??=g.now;g.right=g.guessed=0;g.trim=[];g.log=[];g.lostLog=[]};
+ g.stop=()=>{g.fight=false;g.pos=0;g.used=false;g.shown=g.up()?g.seal:false;g.shownEnd=g.sealEnd};
  g.lostLog=[];g.sealLog=[];g.sealed=0;
  g.tick=dt=>{
   g.now+=dt;
@@ -153,8 +153,10 @@ function makeGame(set){
   g.failing=g.fight&&g.shown&&due==="Judgement"&&g.now-g.lastPress<.6&&g.cooling("Judgement")<=0&&g.range!=="far"?g.failing+dt:0;
   if(g.failing>=2)g.shown=false;
   g.gone=g.fight&&!g.shown&&!isSeal(due)?g.gone+dt:0;g.alarm=g.gone>=.4;g.frame=g.predict();
+  if(g.up()){g.since??=g.now-dt;const e=g.sealLog.at(-1);if(e&&e[2]===g.seal&&g.now-dt-e[1]<.005)e[1]=g.now;else g.sealLog.push([g.now-dt,g.now,g.seal])
+   if(g.sealLog.length>500)g.sealLog.splice(0,250)}
   if(g.fight){g.fought+=dt;
-   if(g.up()){g.sealed+=dt;const e=g.sealLog.at(-1);if(e&&e[2]===g.seal&&g.now-dt-e[1]<.005)e[1]=g.now;else g.sealLog.push([g.now-dt,g.now,g.seal])}
+   if(g.up())g.sealed+=dt;
    const want=[due,"Holy Strike",...(g.offtank?[]:["Holy Shield"]),...(g.consecrate?["Consecration"]:[])];
    if(want.some(g.possible)){g.lost+=dt;const e=g.lostLog.at(-1);if(e&&g.now-dt-e[1]<.03)e[1]=g.now;else g.lostLog.push([g.now-dt,g.now])}}
   if(g.log.length>4000)g.trim=(g.trim||[]).concat(g.log.splice(0,2000).filter(e=>e.ok))};
@@ -250,7 +252,7 @@ function timeline(){
  x.font='12px "Segoe UI",sans-serif';x.textBaseline="middle";names.forEach((n,i)=>{x.fillStyle="#969a96";x.fillText(n,0,lane*(i+.5));x.fillStyle="#2a2f32";x.fillRect(L,lane*(i+1)-1,w-L,1)});
  for(let i=g.log.length-1;i>=0;i--){const e=g.log[i];if(g.now-e.t>20)break;let j=isSeal(e.n)?1:names.indexOf(e.n);if(j<0)j=6;x.fillStyle=e.ok?col[j]:"#50575b";
   if(e.ok)x.fillRect(X(e.t),lane*j+2,Math.max(3,Math.min(g.now-e.t,e.n==="Judgement"?.3:1.5)/20*(w-L)),lane-7);else x.fillRect(X(e.t),lane*j+lane/2-2,1.5,5)}
- const from=Math.max(g.from??g.now,g.now-20),to=g.fight?g.now:g.sealTo??g.now;if(to>from){x.fillStyle="#5a2f2b";x.fillRect(X(from),3,X(to)-X(from),lane-7)}
+ const from=Math.max(g.since??g.now,g.now-20),to=g.now;if(to>from){x.fillStyle="#5a2f2b";x.fillRect(X(from),3,X(to)-X(from),lane-7)}
  let up=0;for(const[a,b,n]of g.sealLog)if(b>from){const s=Math.max(from,a);up+=b-s;x.fillStyle=`rgb(${RGB[modeOf[n]]})`;x.fillRect(X(s),3,Math.max(1,X(b)-X(s)),lane-7)}
  if(to>from){x.fillStyle="#d9d6cc";x.textAlign="right";x.fillText(Math.round(100*up/(to-from))+"%",L-8,lane/2);x.textAlign="left"}
  x.fillStyle="#b0524a";for(const[a,b]of g.lostLog)if(b>g.now-20){const s=Math.max(L,X(a));x.fillRect(s,h-9,Math.max(1,X(b)-s),5)}}
