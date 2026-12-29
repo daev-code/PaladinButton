@@ -128,11 +128,15 @@ function makeGame(set){
  g.due=()=>net()&&g.judged&&isSeal(spell("X"))?SEALS.R:spell(sealLine());
  g.toggleConsecration=()=>{g.turn=0;g.consecrate=!g.consecrate;if(g.consecrate){g.burnFirst=g.fight;for(const k in g.at)if(k.includes("Consecration"))delete g.at[k]}};
  // Just before a fight the addon may still read the seal and the cooldowns, and arrange the lists for them.
- g.plan=()=>{if(!set.start||g.fight||Object.keys(g.at).length)return;
+ g.plan=()=>{if(!set.start||g.fight)return;
+  if(Object.keys(g.at).length){if(g.up()||isSeal(g.due()))return;g.at={};g.used=false} // the seal ran out before the fight: start over
   const left=g.up()&&g.seal===SEALS[g.mode]?g.sealEnd-g.now:0;
   g.sealAt=g.mode==="R"?+(sealLine()==="K"&&left>8):Math.max(0,Math.min(3,Math.floor((left-2)/6)));
   g.turn=0;const c=g.list().match(/[TUV]/)?.[0];if(!c)return;
-  const l=line(c),ready=l.findIndex(n=>n!=="Holy Strike"&&(g.cd[n]||0)-g.now<=1.5);g.turn=Math.max(0,ready)};
+  const l=line(c),soon=n=>n!=="Holy Strike"&&(g.cd[n]||0)-g.now<=1.5;
+  // after a seal both lists wait for Holy Strike, so nothing else slips in before it
+  if(!g.sealAt){g.lead=Math.min(g.lead,4);const i=l.findIndex((n,k)=>n==="Holy Strike"&&soon(l[(k+1)%l.length]));g.turn=i<0?Math.max(0,l.indexOf("Holy Strike")):i;return}
+  g.turn=Math.max(0,l.findIndex(soon))};
  g.restart=()=>{g.sealAt=0;for(const k in g.at)if(k.includes("Seal of"))delete g.at[k];g.used=false;g.watch=0};
  g.up=()=>!!g.seal&&g.now<g.sealEnd;
  g.cooling=n=>Math.max((g.cd[n]||0)-g.now,n==="Judgement"?0:g.gcd-g.now,0);
@@ -173,7 +177,7 @@ function makeGame(set){
   if(g.used||g.mode!==mode){g.fresh(mode);g.at[id(sealLine())]=0}else g.lead=set.keyLead;
   g.cast(n)};
  g.fresh=mode=>{g.mode=mode;g.restart();g.step=0;g.lead=set.keyLead;g.jtries=0};
- g.start=()=>{g.plan();g.fight=true;g.lead=set.lead;g.from=g.now;g.lost=0;g.fought=0;g.sealed=0;g.since??=g.now;g.right=g.guessed=0;g.trim=[];g.log=[];g.strikeWait={}};
+ g.start=()=>{g.lead=set.lead;g.plan();g.fight=true;g.from=g.now;g.lost=0;g.fought=0;g.sealed=0;g.since??=g.now;g.right=g.guessed=0;g.trim=[];g.log=[];g.strikeWait={}};
  g.stop=()=>{g.fight=false;g.burnFirst=false;g.at={};g.used=g.judged=false;g.watch=0;g.shown=g.up()?g.seal:false;g.shownEnd=g.sealEnd};
  g.strikeLog=[];g.strikeWait={};g.openLog=[];g.sealLog=[];g.sealed=0;
  g.tick=dt=>{
