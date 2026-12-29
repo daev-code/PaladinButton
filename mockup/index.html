@@ -45,8 +45,8 @@ input[type=range]{accent-color:var(--gold);width:120px}input[type=checkbox]{acce
 .k{display:flex;gap:8px;align-items:center;text-align:left;padding:5px 8px}
 .k b{flex:none;min-width:84px;text-align:center;background:#15181a;border:1px solid #4a5156;border-radius:4px;padding:1px 6px;font-weight:600;font-size:12.5px}
 .k.hit{background:#4a3d22;border-color:var(--gold)}
-canvas{width:100%;height:182px;display:block}
-#stats{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:8px;font-variant-numeric:tabular-nums}#stats b{color:var(--gold)}
+canvas{width:100%;height:206px;display:block}
+#wait{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px;color:var(--dim);font-variant-numeric:tabular-nums}#wait i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}#stats{display:flex;flex-wrap:wrap;gap:4px 18px;margin-top:8px;font-variant-numeric:tabular-nums}#stats b{color:var(--gold)}
 @media(max-width:900px){main{grid-template-columns:1fr}}
 </style></head><body>
 <main>
@@ -59,7 +59,7 @@ canvas{width:100%;height:182px;display:block}
   <div id="pb"><i id="glow"></i><i id="rim"></i><i id="edge"></i><div id="big" class="icon fill"></div><i id="sweep" class="fill"></i><div id="alarm"><span>SEAL</span></div><i id="flash" class="white"></i><span id="key" class="num"></span><span id="ot" class="num"></span>
    <div id="track"><i id="left"></i></div><div id="row"></div><div id="hm" class="hint icon"></div><div id="hh" class="hint icon"></div></div>
   <div id="last">Press your attack key</div></section>
- <section><h2>Last 20 seconds</h2><canvas id="time"></canvas><div id="stats"></div><p class="note">The top row is the seal: its colour while one was up, dark red while none was, and the share of these 20 seconds. The other blocks are casts, small ticks are tries that weren't ready. Opening is time when E could have cast something: no global cooldown, and at least one of its spells ready. "Time lost" is the share of the fight with an opening.</p></section>
+ <section><h2>Last 20 seconds</h2><canvas id="time"></canvas><div id="stats"></div><div id="wait"></div><p class="note">The top row is the seal: its colour while one was up, dark red while none was, and the share of these 20 seconds. The other blocks are casts, small ticks are tries that weren't ready. Opening is time when E could have cast something: no global cooldown, and at least one of its spells ready. "Time lost" is the share of the fight with an opening. Holy Strike ready is time when it was off cooldown but not cast yet, in the colour of the spell whose global cooldown it waited for; red means nothing was in the way, E just had not tried it.</p></section>
  <section><h2>Keys</h2><div id="keys"></div><p class="note">Press them on your keyboard. Click one to change it.</p></section>
 </div>
 <div class="col">
@@ -101,55 +101,64 @@ const DEFAULTS={up:true,R:"KKT",RC:"KKT",O:"JT",OC:"JT",lead:16,keyLead:20,strik
 const ORDERS={turns:{R:"KKT",RC:"KKT",O:"JT",OC:"JT"},single:{R:"HJHJHJS",RC:"HJHJCHJHJS",O:"JJS",OC:"JJCJJS"}};
 const SLOT={H:"Holy Strike",S:"Holy Shield",C:"Consecration"},isSeal=n=>n.startsWith("Seal of ");
 function makeGame(set){
- const g={now:0,fight:false,range:"melee",cd:{},gcd:0,seal:null,sealEnd:0,mode:"R",at:{},step:0,lead:set.lead,jtries:0,consecrate:false,offtank:false,log:[],lost:0,fought:0,
+ const g={now:0,fight:false,range:"melee",cd:{},gcd:0,seal:null,sealEnd:0,mode:"R",at:{},step:0,tries:1,watch:0,judged:false,used:false,gcdBy:null,lead:set.lead,jtries:0,consecrate:false,offtank:false,log:[],lost:0,fought:0,
   // what the addon believes, which can be wrong
   shown:false,shownEnd:0,failing:0,gone:0,lastPress:-9,alarm:false,onCast:null};
  // What a letter stands for: one spell, or a small sequence. The game remembers the place in each sequence
- // and only moves on when that spell is cast, from any key.
+ // and only moves on when that spell is cast, from any key. After the last spell it forgets the sequence
+ // until the next try.
  const line=c=>{const seal=SEALS[g.mode];
   if(c==="K"&&g.mode==="R")return[seal,"Holy Strike","Judgement"];
   if(c==="J"||c==="K")return g.mode==="R"?[seal,"Judgement"]:[seal,...Array(Math.max(1,set.strikes|0)).fill("Holy Strike")];
+  if(c==="X")return["Judgement",seal];
   if(c==="T")return[...(g.offtank?[]:["Holy Shield"]),...(g.consecrate?["Consecration"]:[]),"Holy Strike"];
   return[SLOT[c]]};
  const id=c=>line(c).join("|"),spell=c=>line(c)[g.at[id(c)]||0],sealLine=()=>g.list().includes("K")?"K":"J";
- g.due=()=>spell(sealLine());
- g.restart=()=>{for(const k in g.at)if(isSeal(k))delete g.at[k]};
+ // X is the safety net after your own Judgement key: it reaches the seal only once Judgement really went off
+ const net=()=>g.mode==="R"&&sealLine()==="K";
+ g.due=()=>net()&&g.judged&&isSeal(spell("X"))?SEALS.R:spell(sealLine());
+ g.restart=()=>{for(const k in g.at)if(k.includes("Seal of"))delete g.at[k];g.used=false;g.watch=0};
  g.up=()=>!!g.seal&&g.now<g.sealEnd;
  g.cooling=n=>Math.max((g.cd[n]||0)-g.now,n==="Judgement"?0:g.gcd-g.now,0);
  g.possible=n=>g.cooling(n)<=0&&(n!=="Judgement"||g.up())&&(isSeal(n)||n==="Consecration"||n==="Holy Shield"||g.range==="melee"||(g.range==="near"&&!/Strike/.test(n)));
  g.cast=n=>{
   if(!g.possible(n)){g.log.push({t:g.now,n,ok:false});return false}
   if(CD[n])g.cd[n]=g.now+CD[n];
-  if(n!=="Judgement")g.gcd=g.now+1.5;
+  if(n!=="Judgement"){g.gcd=g.now+1.5;g.gcdBy=n}
   if(isSeal(n)){g.since??=g.now;g.seal=n;g.sealEnd=g.now+30;g.shown=n;g.shownEnd=g.sealEnd}
   if(n==="Judgement"){g.seal=null;g.shown=false}
   // the game moves the sequence on for a cast from any key
-  for(const k in g.at){const l=k.split("|");if(l[g.at[k]]===n)g.at[k]=(g.at[k]+1)%l.length}
+  for(const k in g.at){const l=k.split("|");if(l[g.at[k]]===n){if(++g.at[k]>=l.length)delete g.at[k]}}
   g.log.push({t:g.now,n,ok:true});if(g.onCast)g.onCast(n);return true};
  g.list=()=>{let l=set[(g.mode==="R"?"R":"O")+(g.consecrate?"C":"")]||"J";if(g.offtank)l=l.replace(/S/g,"");return l||"J"};
- g.next=()=>{if(g.lead>0)return g.due();
-  const l=g.list();return spell(l[g.step>=l.length?0:g.step])};
+ const WATCH=24,CHECK=16; // tries right after your Judgement key, and how often a try checks later in that fight
+ const pick=()=>{if(g.lead>0)return sealLine();
+  if(net()&&g.watch>0)return"KXT"[g.watch%3];
+  if(net()&&g.judged&&g.tries%CHECK===0)return"X";
+  const l=g.list();return l[g.step>=l.length?0:g.step]};
+ g.next=()=>spell(pick());
  // Which spell will probably go off next: the first to be ready, and of those the most important one.
  g.predict=()=>{const due=g.due();if(g.lead>0&&due!=="Judgement")return due;
   const rank=n=>n==="Holy Strike"?0:isSeal(n)||n==="Judgement"?1:n==="Holy Shield"?2:3;
-  const order=[...new Set([...g.list()].map(spell))].sort((a,b)=>rank(a)-rank(b)).filter(n=>(n!=="Judgement"||g.shown&&g.range!=="far")&&(n!=="Holy Strike"||g.range==="melee"));
+  const order=[...new Set([...g.list(),...(net()&&g.judged?"X":"")].map(spell))].sort((a,b)=>rank(a)-rank(b)).filter(n=>(n!=="Judgement"||g.shown&&g.range!=="far")&&(n!=="Holy Strike"||g.range==="melee"));
   let best=null,at=1e9;for(const n of order){const t=g.cooling(n);if(t<at-.001){best=n;at=t}}return best};
  g.right=g.guessed=0;
  const go=c=>{const n=spell(c),was=g.frame,ok=go1(c);if(ok&&g.fight){g.guessed++;if(was===n)g.right++;g.frame=g.predict()}return ok};
- const go1=c=>{if(c==="J"||c==="K"){if(set.again>0&&++g.jtries>set.again){g.restart();g.jtries=0}}g.at[id(c)]??=0;return g.cast(spell(c))};
+ const go1=c=>{if(c==="J"||c==="K"){if(set.again>0&&++g.jtries>set.again){g.restart();g.jtries=0}}g.at[id(c)]??=0;if("JKX".includes(c))g.used=true;return g.cast(spell(c))};
  g.press=()=>{ // one half of a press
-  g.lastPress=g.now;
-  if(g.lead>0){g.lead--;g.step=1;go(sealLine());return}
-  const l=g.list();if(g.step>=l.length)g.step=0;go(l[g.step++])};
+  g.lastPress=g.now;const c=pick(),l=g.list();
+  if(g.lead>0){g.lead--;g.step=1}else if(net()&&g.watch>0)g.watch--;
+  else{if(!(net()&&g.judged&&g.tries%CHECK===0))g.step=(g.step>=l.length?0:g.step)+1;g.tries++}
+  go(c)};
  g.sealKey=m=>{ // your own seal key, or "Judge"
   const n=m==="Judge"?"Judgement":SEALS[m],mode=m==="Judge"?g.mode:m;
-  if(m==="Judge"){if(g.mode==="R"){g.cast(n);if(sealLine()==="K")g.restart();return}const did=g.cast(n);g.fresh(mode);return did}
-  if(Object.keys(g.at).some(isSeal)||g.mode!==mode){g.fresh(mode);g.at[id(sealLine())]=0}else g.lead=set.keyLead;
+  if(m==="Judge"){if(g.mode==="R"){if(net()){g.at[id("X")]??=0;g.judged=true;g.watch=WATCH;g.cast(spell("X"))}else g.cast(n);return}const did=g.cast(n);g.fresh(mode);return did}
+  if(g.used||g.mode!==mode){g.fresh(mode);g.at[id(sealLine())]=0}else g.lead=set.keyLead;
   g.cast(n)};
  g.fresh=mode=>{g.mode=mode;g.restart();g.step=0;g.lead=set.keyLead;g.jtries=0};
- g.start=()=>{g.fight=true;g.lead=set.lead;g.from=g.now;g.lost=0;g.fought=0;g.sealed=0;g.since??=g.now;g.right=g.guessed=0;g.trim=[];g.log=[]};
- g.stop=()=>{g.fight=false;g.at={};g.shown=g.up()?g.seal:false;g.shownEnd=g.sealEnd};
- g.openLog=[];g.sealLog=[];g.sealed=0;
+ g.start=()=>{g.fight=true;g.lead=set.lead;g.from=g.now;g.lost=0;g.fought=0;g.sealed=0;g.since??=g.now;g.right=g.guessed=0;g.trim=[];g.log=[];g.strikeWait={}};
+ g.stop=()=>{g.fight=false;g.at={};g.used=g.judged=false;g.watch=0;g.shown=g.up()?g.seal:false;g.shownEnd=g.sealEnd};
+ g.strikeLog=[];g.strikeWait={};g.openLog=[];g.sealLog=[];g.sealed=0;
  g.tick=dt=>{
   g.now+=dt;
   if(g.shown&&g.now>=g.shownEnd)g.shown=false;
@@ -164,6 +173,10 @@ function makeGame(set){
   const want=[...(!g.up()?[SEALS[g.mode]]:g.mode==="R"?["Judgement"]:[]),"Holy Strike",...(g.offtank?[]:["Holy Shield"]),...(g.consecrate?["Consecration"]:[])];
   g.open=g.now-dt>=g.gcd-1e-9&&want.some(g.possible);
   if(g.open&&g.since!=null){const e=g.openLog.at(-1);if(e&&g.now-dt-e[1]<.005)e[1]=g.now;else g.openLog.push([g.now-dt,g.now]);if(g.openLog.length>500)g.openLog.splice(0,250)}
+  // Holy Strike off cooldown but not cast, and what is in its way
+  if(g.now-dt>=(g.cd["Holy Strike"]||0)-1e-9&&g.since!=null){const why=g.range!=="melee"?"away":g.now-dt<g.gcd-1e-9?isSeal(g.gcdBy)?"Seal":g.gcdBy:"none",e=g.strikeLog.at(-1);
+   if(e&&e[2]===why&&g.now-dt-e[1]<.005)e[1]=g.now;else g.strikeLog.push([g.now-dt,g.now,why]);if(g.strikeLog.length>500)g.strikeLog.splice(0,250);
+   if(g.fight)g.strikeWait[why]=(g.strikeWait[why]||0)+dt}
   if(g.fight){g.fought+=dt;
    if(g.up())g.sealed+=dt;
    if(g.open)g.lost+=dt}
@@ -255,20 +268,24 @@ function draw(dt){
  $("mv").textContent=set.mana+"%";$("hv").textContent=set.health+"%";
  $("foe").textContent=(g.fight?"Fighting":"Not in a fight")+", target "+$("range").selectedOptions[0].text+(auto?", pressing for you":"");
  timeline()}
+const WHY={Seal:["#dbad57","seal"],"Holy Shield":["#7fa9c2","Holy Shield"],Consecration:["#c4703c","Consecration"],"Crusader Strike":["#8f9590","Crusader Strike"],none:["#b0524a","not tried yet"],away:["#59626a","out of melee"]};
 function timeline(){
  const cv=$("time"),r=devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;if(cv.width!==Math.round(w*r)||cv.height!==Math.round(h*r)){cv.width=Math.round(w*r);cv.height=Math.round(h*r)}
- const x=cv.getContext("2d");x.setTransform(r,0,0,r,0,0);x.clearRect(0,0,w,h);const L=100,lane=h/8,X=t=>L+(w-L)*(1-(g.now-t)/20);
- const names=["Seal up","Opening","Seal cast","Holy Strike","Judgement","Holy Shield","Consecration","Other"],col=["","","#dbad57","#e6d9a0","#c98a4a","#7fa9c2","#c4703c","#8f9590"];
+ const x=cv.getContext("2d");x.setTransform(r,0,0,r,0,0);x.clearRect(0,0,w,h);const L=140,lane=h/9,X=t=>L+(w-L)*(1-(g.now-t)/20);
+ const names=["Seal up","Opening","Holy Strike ready","Seal cast","Holy Strike","Judgement","Holy Shield","Consecration","Other"],col=["","","","#dbad57","#e6d9a0","#c98a4a","#7fa9c2","#c4703c","#8f9590"];
  x.font='12px "Segoe UI",sans-serif';x.textBaseline="middle";names.forEach((n,i)=>{x.fillStyle="#969a96";x.fillText(n,0,lane*(i+.5));x.fillStyle="#2a2f32";x.fillRect(L,lane*(i+1)-1,w-L,1)});
- for(let i=g.log.length-1;i>=0;i--){const e=g.log[i];if(g.now-e.t>20)break;let j=isSeal(e.n)?2:names.indexOf(e.n);if(j<0)j=7;x.fillStyle=e.ok?col[j]:"#50575b";
+ for(let i=g.log.length-1;i>=0;i--){const e=g.log[i];if(g.now-e.t>20)break;let j=isSeal(e.n)?3:names.indexOf(e.n);if(j<0)j=8;x.fillStyle=e.ok?col[j]:"#50575b";
   if(e.ok)x.fillRect(X(e.t),lane*j+2,Math.max(3,Math.min(g.now-e.t,e.n==="Judgement"?.3:1.5)/20*(w-L)),lane-7);else x.fillRect(X(e.t),lane*j+lane/2-2,1.5,5)}
  const from=Math.max(g.since??g.now,g.now-20),to=g.now;if(to>from){x.fillStyle="#5a2f2b";x.fillRect(X(from),3,X(to)-X(from),lane-7)}
  let up=0;for(const[a,b,n]of g.sealLog)if(b>from){const s=Math.max(from,a);up+=b-s;x.fillStyle=`rgb(${RGB[modeOf[n]]})`;x.fillRect(X(s),3,Math.max(1,X(b)-X(s)),lane-7)}
  if(to>from){x.fillStyle="#d9d6cc";x.textAlign="right";x.fillText(Math.round(100*up/(to-from))+"%",L-8,lane/2);x.textAlign="left"}
  let open=0;x.fillStyle="#b0524a";for(const[a,b]of g.openLog)if(b>from){const o=Math.max(from,a);open+=b-o;x.fillRect(X(o),lane+3,Math.max(1,X(b)-X(o)),lane-7)}
- if(to>from){x.fillStyle="#d9d6cc";x.textAlign="right";x.fillText(Math.round(100*open/(to-from))+"%",L-8,lane*1.5);x.textAlign="left"}}
+ if(to>from){x.fillStyle="#d9d6cc";x.textAlign="right";x.fillText(Math.round(100*open/(to-from))+"%",L-8,lane*1.5);x.textAlign="left"}
+ let ready=0;for(const[a,b,why]of g.strikeLog)if(b>from){const o=Math.max(from,a);ready+=b-o;x.fillStyle=WHY[why]?.[0]||"#8f9590";x.fillRect(X(o),lane*2+3,Math.max(1,X(b)-X(o)),lane-7)}
+ if(to>from){x.fillStyle="#d9d6cc";x.textAlign="right";x.fillText(Math.round(100*ready/(to-from))+"%",L-8,lane*2.5);x.textAlign="left"}}
 function stats(){const f=g.fought;$("stats").innerHTML=f?`<span>Fight <b>${f.toFixed(0)} s</b></span><span>Time lost <b>${(100*g.lost/f).toFixed(0)}%</b></span><span>Seal up <b>${(100*g.sealed/f).toFixed(0)}%</b></span>`+["Seal","Holy Strike","Judgement","Holy Shield","Consecration"].map(n=>`<span>${n==="Seal"?"Seals cast":n} <b>${g.count(n)}</b></span>`).join("")+(set.frame==="next"&&g.guessed?`<span>Frame right <b>${(100*g.right/g.guessed).toFixed(0)}%</b></span>`:""):"<span>Start a fight to see how well the time is used.</span>"}
-drawKeys();stats();setInterval(stats,400);
+function waits(){const e=Object.entries(g.strikeWait).sort((a,b)=>b[1]-a[1]);$("wait").innerHTML=e.length?"<span>Holy Strike was ready but waited for:</span>"+e.map(([k,v])=>`<span><i style="background:${WHY[k]?.[0]||"#8f9590"}"></i>${WHY[k]?.[1]||k} ${v.toFixed(1)} s</span>`).join(""):""}
+drawKeys();stats();setInterval(waits,400);setInterval(stats,400);
 let then=performance.now();
 function frame(at){let dt=Math.min(.25,Math.max(0,(at-then)/1000));then=at;
  for(let left=dt;left>1e-6;){const s=Math.min(.01,left);left-=s;g.tick(s);if(auto){if(autoUp&&g.now>=autoUp){autoUp=0;act("attack",true)}if(g.now>=auto){auto=Math.max(g.now,auto)+set.gap/1000;autoUp=g.now+set.gap*.4/1000;act("attack")}}}
