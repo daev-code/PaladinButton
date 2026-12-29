@@ -91,7 +91,7 @@ seqs={}
 for judgeGcd in (False,True):
     L=run(judgeGcd=judgeGcd)
     print(L.execute(r'''
-fire("ADDON_LOADED","PaladinButton"); fire("PLAYER_ENTERING_WORLD"); local M,S,J=PaladinButtonMain,PaladinButtonSeal,PaladinButtonJudge
+fire("ADDON_LOADED","PaladinButton"); fire("PLAYER_ENTERING_WORLD"); local M,S=PaladinButtonMain,PaladinButtonSeal
 -- Righteousness for two minutes
 begin(); spam(120)
 ok(count("holy strike")>=17,"holy strikes "..count("holy strike")); ok(count("holy shield")>=11,"holy shield "..count("holy shield")); ok(count("judged seal of righteousness")>=11,"judgements "..count("judgement"))
@@ -104,19 +104,20 @@ ok(bare==0 and count("judgement")==0 and count("holy strike")>=9 and count("holy
 -- back: the seal comes first, so Wisdom isn't judged
 log={}; click(S); ok(M.at.mode=="R","back"); spam(12); ok(count("judged seal of wisdom")==0 and count("judged seal of righteousness")>=1,"right seal judged")
 shift=true; click(S); shift=false; ok(M.at.mode=="L","light"); spam(3); ok(sealUp=="seal of light","light up"); click(S); ok(M.at.mode=="R","from light"); click(S,"Light"); ok(M.at.mode=="L","light key"); click(S)
+ok(true,""); for _=1,6 do spam(20); if M.at.mode~="R" then click(S) end; click(S); local at=now; log={}; spam(2); ok(log[1] and log[1][2]=="seal of wisdom" and log[1][1]-at<1.8,"seal first after a switch") end; click(S)
 -- a seal that ran out: the seal key twice puts it back
 spam(5); sealUp=nil; click(S); click(S); ok(M.at.mode=="R","same seal"); log={}; spam(2); ok(count("seal of righteousness")>=1,"renewed")
--- judge key, then on with the chosen seal
-spam(4); log={}; spam(12,J); ok(count("judged seal of wisdom")==1 and count("seal of wisdom")==1,"judged Wisdom once"); log={}; spam(3); ok(sealUp=="seal of righteousness","own seal again"); shift=true; spam(12,J); shift=false; ok(count("judged seal of the crusader")==1,"crusader")
+-- judging another seal by hand: the button goes on with its own seal
+wait(12); log={}; gcd=0; CastSpellByName("Seal of Wisdom(Rank 5)"); wait(1.6); CastSpellByName("Judgement"); ok(count("judged seal of wisdom")==1,"by hand"); spam(5); ok(sealUp=="seal of righteousness","own seal again")
 -- your own Holy Strike button in between doesn't confuse it
 click(S); log={}; for _=1,300 do click(M); if _%7==0 then CastSpellByName("Holy Strike(Rank 8)") end wait(.15) end; ok(sealUp=="seal of wisdom" and count("holy strike")>=6,"own button"); click(S)
 -- many switches in one fight
-for _=1,1100 do click(S); click(M); wait(.02) end; log={}; spam(4); local right=({R="seal of righteousness",W="seal of wisdom"})[M.at.mode]; ok(sealUp==right or count("judged "..right)==1,"after many switches")
+for _=1,1100 do click(S); click(M); wait(.02) end; log={}; spam(3); local right=({R="seal of righteousness",W="seal of wisdom"})[M.at.mode]; ok(sealUp==right or count("judged "..right)==1,"after many switches")
 finish(); if M.at.mode~="R" then click(S) end; wait(60); begin(); spam(14); ok(log[1][2]=="seal of righteousness" and count("judgement")>=1,"next fight starts with the seal")
 return first'''))
 L=run()
 print(L.execute(r'''
-fire("ADDON_LOADED","PaladinButton"); fire("PLAYER_ENTERING_WORLD"); local M,S,J=PaladinButtonMain,PaladinButtonSeal,PaladinButtonJudge
+fire("ADDON_LOADED","PaladinButton"); fire("PLAYER_ENTERING_WORLD"); local M,S=PaladinButtonMain,PaladinButtonSeal
 ok(M.at["seal-R"]:find("Seal of Righteousness%(Rank 8%), Judgement$") and M.at["seal-L"]:find("Seal of Light, Holy Strike%(Rank 8%)"),"ranks "..M.at["seal-R"])
 -- hints follow mana and health
 local tex={}; for _,f in ipairs(frames) do if f.kind=="Texture" and f.tex then tex[#tex+1]=f end end; local big,left,right=tex[1],tex[2],tex[3]
@@ -127,7 +128,7 @@ UnitPowerPercent=function() return SECRET end UnitHealthPercent=UnitPowerPercent
 -- the window
 M.hooks.OnMouseUp[1](M,"RightButton"); local win=PaladinButtonFrame; ok(win and win.shown and M.at.setup,"window"); local n=#log; click(M); ok(#log==n,"doesn't cast while the window is open")
 M.s.OnDragStart(M); M.s.OnDragStop(M); ok(M.moving and PaladinButtonOptions.place[3]==11,"moved")
-local keys={}; for _,f in ipairs(frames) do if f.t=="Not set" then keys[#keys+1]=f end end; ok(#keys==6,"six keys")
+local keys={}; for _,f in ipairs(frames) do if f.t=="Not set" then keys[#keys+1]=f end end; ok(#keys==4,"four keys")
 bindings["X"]="SITORSTAND"; bindings["SHIFT-X"]="FOO"; keys[1].s.OnClick(keys[1],"LeftButton"); ok(win.keys and keys[1].t:find("Press"),"listening"); win.s.OnKeyDown(win,"LSHIFT"); win.s.OnKeyDown(win,"X")
 ok(bindings.X=="CLICK PaladinButtonMain:LeftButton" and keys[1].t=="X" and saves==1 and not win.keys,"key set"); ok(said[1]:find("SITORSTAND") and said[2]:find("Attack with Consecration"),"told")
 keys[1].s.OnClick(keys[1],"LeftButton"); win.s.OnKeyDown(win,"Y"); ok(bindings.X==nil and bindings.Y,"other key"); keys[1].s.OnClick(keys[1],"RightButton"); ok(bindings.Y==nil and keys[1].t=="Not set","removed")

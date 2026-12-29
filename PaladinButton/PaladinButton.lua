@@ -14,8 +14,6 @@ local ACTIONS = {
 	{ "CLICK PaladinButtonMain:Consecrate", "Attack with Consecration", "Only needed if Shift plus the attack key is used for something else." },
 	{ "CLICK PaladinButtonSeal:LeftButton", "Switch seal", "Righteousness or Wisdom. Hold Shift for Light. Press twice to put the same seal up again." },
 	{ "CLICK PaladinButtonSeal:Light", "Seal of Light", "Only needed if Shift plus the seal key is used for something else." },
-	{ "CLICK PaladinButtonJudge:LeftButton", "Judge Wisdom", "Press until it's judged, then go on attacking. Hold Shift for Crusader." },
-	{ "CLICK PaladinButtonJudge:Crusader", "Judge Crusader", "Only needed if Shift plus the judge key is used for something else." },
 }
 BINDING_HEADER_PALADINBUTTON = "Paladin Button"
 for _, action in ipairs(ACTIONS) do _G["BINDING_NAME_" .. action[1]] = action[2] end
@@ -32,12 +30,15 @@ local function secureButton(name)
 	b:SetAttribute("macrotext", "")
 	return b
 end
-local main, seal, judge = secureButton("PaladinButtonMain"), secureButton("PaladinButtonSeal"), secureButton("PaladinButtonJudge")
+local main, seal = secureButton("PaladinButtonMain"), secureButton("PaladinButtonSeal")
 
 -- Which spell each press tries. J: seal and Judgement, H: Holy Strike, S: Holy Shield, C: Consecration.
 -- With Wisdom and Light J is the seal and three Holy Strikes, so it holds H already.
 main:SetAttribute("mode", "R")
 main:SetAttribute("variant", 1)
+-- "lead": this many presses try only the seal, so it comes first in a fight and after a switch.
+local LEAD = 8
+main:SetAttribute("lead", LEAD)
 main:SetAttribute("order-R", "JHSH")
 main:SetAttribute("order-W", "JS")
 main:SetAttribute("order-L", "JS")
@@ -55,6 +56,11 @@ SecureHandlerWrapScript(main, "OnClick", main, [[
 	local step = (self:GetAttribute("step") or 0) + 1
 	if step > strlen(list) then step = 1 end
 	local slot = strsub(list, step, step)
+	local lead = self:GetAttribute("lead") or 0
+	if lead > 0 then
+		slot, step = "J", 1
+		self:SetAttribute("lead", lead - 1)
+	end
 	local macro
 	if slot == "J" then
 		macro = gsub(self:GetAttribute("seal-" .. mode), "#", tostring(9000 + self:GetAttribute("variant")))
@@ -66,23 +72,19 @@ SecureHandlerWrapScript(main, "OnClick", main, [[
 	self:SetAttribute("macrotext", self:GetAttribute("head") .. macro)
 ]])
 
-local START_AT_SEAL = [[
-	if owner:GetAttribute("used") then
-		owner:SetAttribute("variant", owner:GetAttribute("variant") + 1)
-		owner:SetAttribute("used", nil)
-	end
-	owner:SetAttribute("step", 0)
-]]
+-- After a switch the sequence starts at the seal.
 SecureHandlerWrapScript(seal, "OnClick", main, [[
 	local mode = "R"
 	if button == "Light" or IsShiftKeyDown() then mode = "L"
 	elseif owner:GetAttribute("mode") == "R" then mode = "W" end
 	owner:SetAttribute("mode", mode)
-]] .. START_AT_SEAL)
-SecureHandlerWrapScript(judge, "OnClick", main, [[
-	local crusader = button == "Crusader" or IsShiftKeyDown()
-	self:SetAttribute("macrotext", owner:GetAttribute("head") .. owner:GetAttribute(crusader and "judge-C" or "judge-W"))
-]] .. START_AT_SEAL)
+	if owner:GetAttribute("used") then
+		owner:SetAttribute("variant", owner:GetAttribute("variant") + 1)
+		owner:SetAttribute("used", nil)
+	end
+	owner:SetAttribute("step", 0)
+	owner:SetAttribute("lead", 8)
+]])
 
 -- The game moves a sequence on by spell ID, and a plain name can mean another rank than the one it
 -- casts. So the rank is added where the game confirms it's the same spell.
@@ -105,8 +107,6 @@ local function writeMacros()
 	for _, mode in ipairs({ "W", "L" }) do
 		main:SetAttribute("seal-" .. mode, "/castsequence reset=combat/# " .. table.concat({ ranked(SEALS[mode]), strike, strike, strike }, ", "))
 	end
-	main:SetAttribute("judge-W", "/castsequence reset=8/target/combat " .. ranked(SEALS.W) .. ", " .. judgement .. ", null")
-	main:SetAttribute("judge-C", "/castsequence reset=8/target/combat " .. ranked("Seal of the Crusader") .. ", " .. judgement .. ", null")
 end
 
 --------------------------------------------------------------------------------
@@ -262,7 +262,7 @@ end
 local function createWindow()
 	window = CreateFrame("Frame", "PaladinButtonFrame", UIParent, "BackdropTemplate")
 	window:Hide()
-	window:SetSize(400, 520)
+	window:SetSize(400, 468)
 	window:SetPoint("CENTER", 0, 60)
 	window:SetFrameStrata("DIALOG")
 	window:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
@@ -310,7 +310,7 @@ local function createWindow()
 			after()
 		end)
 		b:SetText(options[name] and off or on)
-		b:SetPoint("TOPLEFT", x, -204)
+		b:SetPoint("TOPLEFT", x, -152)
 		tooltip(b, tip)
 	end
 	option(12, "hidden", "Hide button", "Show button", "Hides the button on the screen. The keys keep working.", updateShown)
@@ -318,7 +318,7 @@ local function createWindow()
 	option(266, "noTooltips", "Hide tooltips", "Show tooltips", "Explanations like this one.", function() GameTooltip:Hide() end)
 
 	local help = window:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	help:SetPoint("TOPLEFT", 12, -240)
+	help:SetPoint("TOPLEFT", 12, -188)
 	help:SetWidth(376)
 	help:SetJustifyH("LEFT")
 	help:SetText(HELP)
@@ -378,6 +378,7 @@ events:SetScript("OnEvent", function(self, event, name)
 		-- this comes just before the fight locks the buttons
 		if window then window:Hide() end
 		main:SetAttribute("setup", nil)
+		main:SetAttribute("lead", LEAD)
 	else
 		writeMacros()
 		updateIcons()
