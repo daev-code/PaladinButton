@@ -33,8 +33,8 @@ local main, seal = secureButton("PaladinButtonMain"), secureButton("PaladinButto
 local consecrate, role = secureButton("PaladinButtonConsecrate"), secureButton("PaladinButtonRole")
 
 -- The lists are cast sequences; writeMacros fills them in. The first ("seal-" and the mode) keeps the seal up:
--- seal, Holy Strike, Judgement, or with the other seals the seal and three Holy Strikes. The second ("round-"
--- and S, C, SC or nothing, for what's switched on) has Holy Shield and Consecration with Holy Strikes between.
+-- seal, Holy Strike, Judgement, or with the other seals the seal and three Holy Strikes. The second ("round-S",
+-- or "round-" while Holy Shield is off) is Holy Shield and Holy Strikes. Consecration has tries of its own.
 -- "net" is Judgement, seal: your own Judgement key casts it, so it reaches the seal only once Judgement
 -- really went off. The first list can't know that.
 main:SetAttribute("mode", "R")
@@ -45,19 +45,21 @@ main:SetAttribute("round", 1)
 main:RegisterForClicks("AnyDown", "AnyUp")
 -- "lead": this many tries go to the first list alone, at the start of a fight and after a switch. Without a
 -- seal at the start only a few, so the second list waits for Holy Strike too and nothing slips in before it.
+-- "burn": after those, this many go to Consecration alone, so it takes the first free moment.
 local LEAD, SEAL_LEAD = 16, 4
 main:SetAttribute("lead", LEAD)
 main:SetAttribute("head", "/targetenemy [noharm][dead]\n/startattack [harm,nodead]\n")
 
 -- "variant" and "round" are numbers in the reset part of the lists. The game remembers the place in a sequence
 -- by its text, so another number starts it again. Restricted code may not contain braces.
--- 1 is the first list, 2 the second, 3 the net: for 24 tries after your Judgement key every third one goes
+-- 1 is the first list, 2 the second, 3 the net, 4 Consecration: for 24 tries after your Judgement key every third one goes
 -- to the net, and later in that fight 1 in 16.
 SecureHandlerWrapScript(main, "OnClick", main, [[
 	if button == "RightButton" or self:GetAttribute("setup") then return false end
 	self:SetAttribute("useOnKeyDown", down and true or false)
 	local mode = self:GetAttribute("mode")
-	local kind = (self:GetAttribute("offtank") and "" or "S") .. (self:GetAttribute("consecrate") and "C" or "")
+	local burning = self:GetAttribute("consecrate") and self:GetAttribute("cast-C") ~= ""
+	local burn = burning and self:GetAttribute("burn") or 0
 	local lead, watch = self:GetAttribute("lead") or 0, self:GetAttribute("watch") or 0
 	local judged = mode == "R" and self:GetAttribute("judged")
 	local tries = self:GetAttribute("tries") or 1
@@ -65,6 +67,9 @@ SecureHandlerWrapScript(main, "OnClick", main, [[
 	if lead > 0 then
 		self:SetAttribute("lead", lead - 1)
 		self:SetAttribute("step", 1)
+	elseif burn > 0 then
+		self:SetAttribute("burn", burn - 1)
+		which = 4
 	elseif judged and watch > 0 then
 		self:SetAttribute("watch", watch - 1)
 		which = watch % 3 == 1 and 3 or watch % 3 == 2 and 2 or 1
@@ -73,14 +78,14 @@ SecureHandlerWrapScript(main, "OnClick", main, [[
 		if judged and tries % 16 == 0 then
 			which = 3
 		else
-			local order = mode == "R" and self:GetAttribute("consecrate") and "112" or "12"
+			local order = burning and "142" or "12"
 			local step = (self:GetAttribute("step") or 0) + 1
 			if step > strlen(order) then step = 1 end
 			self:SetAttribute("step", step)
 			which = tonumber(strsub(order, step, step))
 		end
 	end
-	local list = which == 2 and (self:GetAttribute("planned") or self:GetAttribute("round-" .. kind)) or ""
+	local list = which == 2 and (self:GetAttribute("planned") or self:GetAttribute(self:GetAttribute("offtank") and "round-" or "round-S")) or which == 4 and self:GetAttribute("cast-C") or ""
 	local number = self:GetAttribute("round")
 	if list == "" then
 		list = which == 3 and self:GetAttribute("net") or self:GetAttribute("first") or self:GetAttribute("seal-" .. mode)
@@ -128,8 +133,7 @@ SecureHandlerWrapScript(seal, "OnClick", main, [[
 ]])
 SecureHandlerWrapScript(consecrate, "OnClick", main, [[
 	owner:SetAttribute("consecrate", not owner:GetAttribute("consecrate"))
-	owner:SetAttribute("round", owner:GetAttribute("round") + 1)
-	owner:SetAttribute("planned", nil)
+	owner:SetAttribute("burn", 16)
 ]])
 SecureHandlerWrapScript(role, "OnClick", main, [[
 	owner:SetAttribute("offtank", not owner:GetAttribute("offtank"))
@@ -148,13 +152,7 @@ local function ranked(name)
 end
 
 local STRIKE, SHIELD, JUDGE, BURN = "Holy Strike", "Holy Shield", "Judgement", "Consecration"
--- With both switched on, Holy Strike comes a little less often: always between them would cost too many of the others.
-local ROUNDS = {
-	[""] = { STRIKE },
-	S = { SHIELD, STRIKE, STRIKE },
-	C = { BURN, STRIKE },
-	SC = { BURN, STRIKE, SHIELD, BURN, STRIKE, SHIELD, STRIKE },
-}
+local ROUNDS = { [""] = { STRIKE }, S = { SHIELD, STRIKE, STRIKE } }
 local STRIKES = 3 -- Holy Strike's cooldown is the clock that puts another seal up again before it runs out
 local names = {} -- spells you have, with their rank
 
@@ -181,6 +179,7 @@ local function writeMacros()
 	for _, name in ipairs({ STRIKE, SHIELD, JUDGE, BURN }) do names[name] = C_Spell.GetSpellInfo(name) and ranked(name) or nil end
 	for _, name in pairs(SEALS) do names[name] = ranked(name) end
 	for kind, list in pairs(ROUNDS) do set("round-" .. kind, sequence(list, 1)) end
+	set("cast-C", names[BURN] and "/cast " .. BURN or "")
 	set("net", sequence({ JUDGE, SEALS.R }, 1))
 	for mode, name in pairs(SEALS) do
 		set("seal-" .. mode, sealList(mode, 0))
@@ -468,10 +467,11 @@ local function place(list, number)
 	local index, _, spell = QueryCastSequence((list:gsub("^/castsequence ", ""):gsub("#", tostring(9000 + main:GetAttribute(number)))))
 	if secret(spell) or type(spell) ~= "string" then return index end
 	if spell:find("^seal of ") then return index, "seal" end
-	return index, spell:find("^holy strike") and STRIKE or spell:find("^holy shield") and SHIELD or spell:find("^judgement") and JUDGE or spell:find("^consecration") and BURN or nil
+	return index, spell:find("^holy strike") and STRIKE or spell:find("^holy shield") and SHIELD or spell:find("^judgement") and JUDGE or nil
 end
 local function firstList() return main:GetAttribute("first") or main:GetAttribute("seal-" .. main:GetAttribute("mode")) end
-local function roundKind() return (main:GetAttribute("offtank") and "" or "S") .. (main:GetAttribute("consecrate") and "C" or "") end
+local function roundKind() return main:GetAttribute("offtank") and "" or "S" end
+local function isBurning() return main:GetAttribute("consecrate") and names[BURN] and true or false end
 local function secondList() return main:GetAttribute("planned") or main:GetAttribute("round-" .. roundKind()) end
 -- What the first list casts next: "seal", "Judgement" or "Holy Strike".
 local function inSequence()
@@ -481,7 +481,7 @@ end
 
 -- Outside combat the addon can see the seal and the cooldowns, and arranges the lists for them: with a seal
 -- that lasts, Holy Strike comes first, and the second list starts at a spell that's ready.
-local startLead = LEAD
+local open, startLead, startBurn = false, LEAD, 0
 local function isSoon(name)
 	if name == STRIKE or not names[name] then return false end
 	local info = C_Spell.GetSpellCooldown(name)
@@ -506,19 +506,25 @@ local function plan()
 		local strikes = mode == "R" and (left > 8 and 1 or 0) or math.max(0, math.min(STRIKES, math.floor((left - 2) / 6)))
 		if not names[STRIKE] then strikes = 0 end
 		set("first", strikes > 0 and sealList(mode, strikes) or nil)
-		startLead = strikes > 0 and LEAD or SEAL_LEAD
+		open = strikes > 0
+		startLead, startBurn = open and LEAD or SEAL_LEAD, 0
+		-- with Consecration: Holy Strike and Judgement, or the seal and Holy Strike, and then it
+		if isBurning() then
+			if open then startLead, startBurn = 4, 13 else startLead, startBurn = 18, 14 end
+		end
 		set("lead", startLead)
+		set("burn", startBurn)
 	end
 	if place(secondList(), "round") == 1 then
 		local list, start = ROUNDS[roundKind()], nil
 		for i, name in ipairs(list) do
 			local after = list[i % #list + 1]
-			if startLead == LEAD and isSoon(name) or startLead ~= LEAD and name == STRIKE and isSoon(after) then
+			if open and isSoon(name) or not open and name == STRIKE and isSoon(after) then
 				start = i
 				break
 			end
 		end
-		if not start and startLead ~= LEAD then
+		if not start and not open then
 			for i, name in ipairs(list) do if name == STRIKE then start = i break end end
 		end
 		set("planned", (start or 1) > 1 and sequence(list, start) or nil)
@@ -632,7 +638,11 @@ end
 local RANK = { [STRIKE] = 1, seal = 2, [JUDGE] = 2, [SHIELD] = 3, [BURN] = 4 }
 local function nextSpell()
 	local now, due = GetTime(), inSequence()
-	if (main:GetAttribute("lead") or 0) > 0 and due ~= JUDGE then return due end
+	if (main:GetAttribute("lead") or 0) > 0 then
+		if due ~= JUDGE then return due end
+	elseif isBurning() and (main:GetAttribute("burn") or 0) > 0 and readyIn(BURN, now) < 1.5 then
+		return BURN
+	end
 	local best, soonest
 	local function consider(name)
 		if not name or name == JUDGE and active == false then return end
@@ -646,6 +656,7 @@ local function nextSpell()
 	consider(due)
 	consider((select(2, place(firstList(), "variant"))))
 	consider((select(2, place(secondList(), "round"))))
+	if isBurning() then consider(BURN) end
 	return best
 end
 
@@ -1062,10 +1073,11 @@ events:SetScript("OnEvent", function(self, event, name, _, spellID)
 		main:SetAttribute("setup", nil)
 		plan()
 		main:SetAttribute("lead", startLead)
+		main:SetAttribute("burn", startBurn)
 	else
 		if event == "PLAYER_REGEN_ENABLED" then
 			-- the game starts all lists over after a fight
-			for _, attribute in ipairs({ "used", "begun", "judged", "watch", "first", "planned" }) do main:SetAttribute(attribute, nil) end
+			for _, attribute in ipairs({ "used", "begun", "judged", "watch", "burn", "first", "planned" }) do main:SetAttribute(attribute, nil) end
 		end
 		writeMacros()
 		readSeal()

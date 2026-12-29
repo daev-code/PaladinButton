@@ -2,7 +2,7 @@
 
 One attack key for paladin tanks on the Forever client with Turtle-style classes (Holy Strike; Judgement uses up the seal).
 
-- **Attack:** every press tries two spells, one when the key goes down and one when it comes up. They come from two short lists that each move on when their spell was cast: seal, Holy Strike, Judgement; and Holy Shield and Consecration with Holy Strikes between them. Holy Strike comes first; with Consecration on a little less often, so the others keep their turns.
+- **Attack:** every press tries two spells, one when the key goes down and one when it comes up. They come from two short lists that each move on when their spell was cast: seal, Holy Strike, Judgement; and Holy Shield with Holy Strikes. Holy Strike comes first. While it's on, Consecration gets every third try, and the first free moment after the pull or after switching it on.
 - **Smart start:** just before a fight the addon can still see the seal and the cooldowns. With a seal that's still up you start with Holy Strike and Judgement, otherwise with the seal and then Holy Strike.
 - **Your own seal keys:** they cast the seal as always, and the attack key then keeps that one up. It only judges Righteousness by itself. Judge the others with your own Judgement key; the attack key puts the seal up again. That key casts a list of its own (Judgement, seal), so the addon knows when a seal was really used up. The addon finds these keys on the action bars and redirects them to its own button, so in a fight a click on the bar doesn't count.
 - **Consecration on / off** and **Holy Shield on / off** (off-tanking): what the attack key includes. Both stay as you set them.
