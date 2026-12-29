@@ -812,6 +812,43 @@ main:SetScript("OnDragStop", function(self)
 	options.place = { point, relative, x, y }
 end)
 
+-- TEMPORARY: writes down every press of the attack key in a fight and what came of it.
+local logger = CreateFrame("Frame")
+local function show(value)
+	if secret(value) then return "hidden" end
+	return tostring(value)
+end
+local function log(kind, ...)
+	if not InCombatLockdown() then return end
+	options.log = options.log or {}
+	if #options.log >= 3000 then return end
+	local parts = { string.format("%.2f", GetTime()), kind }
+	for i = 1, select("#", ...) do parts[#parts + 1] = show((select(i, ...))) end
+	options.log[#options.log + 1] = table.concat(parts, "|")
+end
+main:HookScript("PreClick", function(_, click)
+	if click == "RightButton" or not InCombatLockdown() then return end
+	local coming = nextSpell()
+	local name = coming == "seal" and SEALS[main:GetAttribute("mode")] or coming
+	local info = name and C_Spell.GetSpellCooldown(name)
+	local gcd = C_Spell.GetSpellCooldown(SEALS.R)
+	log("press", name, "bright=" .. tostring(name and isReady(name)), "shown=" .. string.format("%.1f", coming and markers[coming] and markers[coming].strength or 0),
+		"cooldown=" .. show(info and info.isActive), "gcd=" .. show(gcd and gcd.isActive), "usable=" .. show(name and C_Spell.IsSpellUsable(name)),
+		"range=" .. show(name and C_Spell.IsSpellInRange(name, "target")), "melee=" .. show(C_Spell.IsSpellInRange("Holy Strike", "target")))
+end)
+for _, event in ipairs({ "UNIT_SPELLCAST_SENT", "UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_FAILED_QUIET", "UNIT_SPELLCAST_INTERRUPTED" }) do
+	logger:RegisterUnitEvent(event, "player")
+end
+logger:RegisterEvent("UI_ERROR_MESSAGE")
+logger:RegisterEvent("PLAYER_TARGET_CHANGED")
+logger:SetScript("OnEvent", function(_, event, a, b, c, d)
+	if not options then return end
+	if event == "UI_ERROR_MESSAGE" then return log("error", b) end
+	if event == "PLAYER_TARGET_CHANGED" then return log("target", (select(4, GetNetStats()))) end
+	local id = event == "UNIT_SPELLCAST_SENT" and d or c
+	log(event:gsub("UNIT_SPELLCAST_", ""):lower(), not secret(id) and id and C_Spell.GetSpellName(id) or id)
+end)
+
 --------------------------------------------------------------------------------
 
 local events = CreateFrame("Frame")
@@ -822,7 +859,7 @@ events:SetScript("OnEvent", function(self, event, name, _, spellID)
 		self:UnregisterEvent("ADDON_LOADED")
 		PaladinButtonOptions = type(PaladinButtonOptions) == "table" and PaladinButtonOptions or {}
 		options = PaladinButtonOptions
-		options.log, options.keysMoved = nil, nil -- left by 2.0 and 2.1
+		options.keysMoved = nil -- left by 2.0
 		if options.place and not InCombatLockdown() then
 			main:ClearAllPoints()
 			main:SetPoint(options.place[1], UIParent, options.place[2], options.place[3], options.place[4])
