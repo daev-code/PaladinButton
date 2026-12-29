@@ -4,6 +4,7 @@ Tried in the mockup first (`mockup/index.html`), then moved to the addon togethe
 
 ## Move to the addon
 - [ ] Grey the small icons during the global cooldown, except Judgement, which can be cast during it.
+- [ ] White frame on the spell that will probably go off next, all the time in a fight (being tried in the mockup).
 
 ## To decide
 - [ ] Fewer tries for only the seal after a seal key (now 20, about 2 seconds).

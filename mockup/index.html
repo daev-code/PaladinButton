@@ -82,7 +82,7 @@ canvas{width:100%;height:150px;display:block}
   <div class="set"><label for="l1">Small icons</label><input id="l1" type="checkbox" data-s="row"></div>
   <div class="set"><label for="l6">Grey small icons on the global cooldown</label><input id="l6" type="checkbox" data-s="gcdGray"></div>
   <div class="set"><label for="l2">Cooldown numbers</label><input id="l2" type="checkbox" data-s="numbers"></div>
-  <div class="set"><label for="l3">Frame on the next spell</label><input id="l3" type="checkbox" data-s="frame"></div>
+  <div class="set"><label for="l3">White frame</label><select id="l3" data-s="frame"><option value="next">next spell</option><option value="press">next press (old)</option><option value="off">off</option></select></div>
   <div class="set"><label for="l4">Seal suggestions</label><input id="l4" type="checkbox" data-s="hints"></div>
   <div class="set"><label for="l5">Red SEAL warning</label><input id="l5" type="checkbox" data-s="alarm"></div>
  </section>
@@ -98,7 +98,7 @@ canvas{width:100%;height:150px;display:block}
 // A small copy of the game's rules and the addon's logic (PaladinButton.lua). Times in seconds.
 const SEALS={R:"Seal of Righteousness",W:"Seal of Wisdom",L:"Seal of Light",C:"Seal of the Crusader",J:"Seal of Justice",M:"Seal of Command"};
 const CD={"Holy Strike":6,"Holy Shield":10,"Judgement":8,"Consecration":8,"Crusader Strike":6,"Exorcism":15,"Hammer of Wrath":6};
-const DEFAULTS={tries:"one",up:true,all:"HJSC",R:"HJHJHJS",RC:"HJHJCHJHJS",O:"JJS",OC:"JJCJJS",lead:16,keyLead:20,strikes:3,again:0,zoom:2.6,row:true,gcdGray:true,numbers:true,frame:true,hints:true,alarm:true,mana:90,health:90,gap:190};
+const DEFAULTS={tries:"one",up:true,all:"HJSC",R:"HJHJHJS",RC:"HJHJCHJHJS",O:"JJS",OC:"JJCJJS",lead:16,keyLead:20,strikes:3,again:0,zoom:2.6,row:true,gcdGray:true,numbers:true,frame:"next",hints:true,alarm:true,mana:90,health:90,gap:190};
 const SLOT={H:"Holy Strike",S:"Holy Shield",C:"Consecration"},isSeal=n=>n.startsWith("Seal of ");
 function makeGame(set){
  const g={now:0,fight:false,range:"melee",cd:{},gcd:0,seal:null,sealEnd:0,mode:"R",pos:0,step:0,lead:set.lead,used:false,jtries:0,consecrate:false,offtank:false,log:[],lost:0,fought:0,
@@ -124,7 +124,13 @@ function makeGame(set){
  g.next=()=>{if(g.lead>0)return g.due();
   if(set.tries==="all")return g.allList().map(spell).find(g.possible)||null;
   const l=g.list();return spell(l[g.step>=l.length?0:g.step])};
- const go=c=>{if(c==="J"){g.used=true;if(set.again>0&&++g.jtries>set.again){g.pos=0;g.jtries=0}}return g.cast(spell(c))};
+ // Which spell will probably go off next: the first to be ready, and of those the most important one.
+ g.predict=()=>{const due=g.due();if(g.lead>0&&due!=="Judgement")return due;
+  const order=[...(set.tries==="all"?set.all:"HJSC")].filter(c=>(c!=="S"||!g.offtank)&&(c!=="C"||g.consecrate)).map(spell).filter(n=>(n!=="Judgement"||g.shown&&g.range!=="far")&&(n!=="Holy Strike"||g.range==="melee"));
+  let best=null,at=1e9;for(const n of order){const t=g.cooling(n);if(t<at-.001){best=n;at=t}}return best};
+ g.right=g.guessed=0;
+ const go=c=>{const n=spell(c),was=g.frame,ok=go1(c);if(ok&&g.fight){g.guessed++;if(was===n)g.right++;g.frame=g.predict()}return ok};
+ const go1=c=>{if(c==="J"){g.used=true;if(set.again>0&&++g.jtries>set.again){g.pos=0;g.jtries=0}}return g.cast(spell(c))};
  g.press=()=>{ // one half of a press
   g.lastPress=g.now;
   if(g.lead>0){g.lead--;g.step=1;go("J");return}
@@ -136,7 +142,7 @@ function makeGame(set){
   if(g.used||g.mode!==mode){g.fresh(mode);g.used=true}else g.lead=set.keyLead;
   g.cast(n)};
  g.fresh=mode=>{g.mode=mode;g.pos=0;g.step=0;g.used=false;g.lead=set.keyLead;g.jtries=0};
- g.start=()=>{g.fight=true;g.lead=set.lead;g.from=g.now;g.lost=0;g.fought=0;g.log=[];g.lostLog=[]};
+ g.start=()=>{g.fight=true;g.lead=set.lead;g.from=g.now;g.lost=0;g.fought=0;g.right=g.guessed=0;g.trim=[];g.log=[];g.lostLog=[]};
  g.stop=()=>{g.fight=false;g.pos=0;g.used=false;g.shown=g.up()?g.seal:false;g.shownEnd=g.sealEnd};
  g.lostLog=[];
  g.tick=dt=>{
@@ -146,7 +152,7 @@ function makeGame(set){
   const due=g.due();
   g.failing=g.fight&&g.shown&&due==="Judgement"&&g.now-g.lastPress<.6&&g.cooling("Judgement")<=0&&g.range!=="far"?g.failing+dt:0;
   if(g.failing>=2)g.shown=false;
-  g.gone=g.fight&&!g.shown&&!isSeal(due)?g.gone+dt:0;g.alarm=g.gone>=.4;
+  g.gone=g.fight&&!g.shown&&!isSeal(due)?g.gone+dt:0;g.alarm=g.gone>=.4;g.frame=g.predict();
   if(g.fight){g.fought+=dt;
    const want=[due,"Holy Strike",...(g.offtank?[]:["Holy Shield"]),...(g.consecrate?["Consecration"]:[])];
    if(want.some(g.possible)){g.lost+=dt;const e=g.lostLog.at(-1);if(e&&g.now-dt-e[1]<.03)e[1]=g.now;else g.lostLog.push([g.now-dt,g.now])}}
@@ -157,7 +163,7 @@ function makeGame(set){
 <script>
 const $=id=>document.getElementById(id);
 const store=(k,v)=>{try{if(v===undefined)return JSON.parse(localStorage.getItem("pb-"+k));localStorage.setItem("pb-"+k,JSON.stringify(v))}catch{return null}};
-const set=Object.assign({},DEFAULTS,store("set")||{});
+const set=Object.assign({},DEFAULTS,store("set")||{});if(typeof set.frame==="boolean")set.frame=set.frame?"next":"off";
 let g=makeGame(set);
 const ACTIONS=[["attack","Attack","E"],["role","Holy Shield on / off","Alt+Shift+E"],["cons","Consecration on / off","Alt+Shift+Q"],["Judge","Judgement","Q"],
  ["R","Seal of Righteousness","1"],["W","Seal of Wisdom","2"],["L","Seal of Light","3"],["C","Seal of the Crusader","4"],["J","Seal of Justice","5"],["M","Seal of Command","6"],
@@ -222,14 +228,14 @@ function draw(dt){
  $("sweep").style.background=sweepCss(g.gcd-t,1.5,.55);$("alarm").style.opacity=g.alarm&&set.alarm?1:0;
  mainFlash=Math.max(0,mainFlash-dt*2);$("flash").style.opacity=mainFlash;press=Math.max(0,press-dt*7);$("big").style.inset=`calc(${2.5*press}*var(--u))`;
  $("ot").textContent=g.offtank?"OT":"";$("row").style.display=set.row?"":"none";
- const n=g.next(),mark=n&&g.possible(n)?(isSeal(n)?"seal":n):null;
+ const n=set.frame==="next"?g.frame:set.frame==="press"?g.next():null,mark=n&&(set.frame==="next"||g.possible(n))?(isSeal(n)?"seal":n):null;
  icon(cell.seal.icon,SEALS[m]);
  for(const k of CELLS){const x=cell[k],off=k==="Holy Shield"&&g.offtank||k==="Consecration"&&!g.consecrate;
-  x.off.textContent=off?"OFF":"";x.icon.classList.toggle("gray",off||set.gcdGray&&k!=="Judgement"&&g.gcd>t);
-  x.icon.style.opacity=off?.3:k==="seal"?(isSeal(due)?1:.3):k==="Judgement"&&m!=="R"?.3:1;
+  x.off.textContent=off?"OFF":"";x.icon.classList.toggle("gray",off||set.gcdGray&&k!=="Judgement"&&g.gcd>t&&!(set.frame==="next"&&mark===k));
+  x.icon.style.opacity=off?.3:k==="seal"?(isSeal(due)||mark===k?1:.3):k==="Judgement"&&m!=="R"?.3:1;
   x.back.style.background=off?rgb(MISSING):k==="Consecration"?"rgb(217,128,51)":"#000";
   const cd=(g.cd[k]||0)-t;x.sw.style.background=k==="seal"?"none":sweepCss(cd,CD[k],.72);x.cd.textContent=set.numbers&&k!=="seal"&&cd>0?Math.ceil(cd):"";
-  x.flash=Math.max(0,x.flash-dt*2);x.white.style.opacity=x.flash;x.mark.style.opacity=set.frame&&mark===k?1:0}
+  x.flash=Math.max(0,x.flash-dt*2);x.white.style.opacity=x.flash;x.mark.style.opacity=mark===k?1:0}
  const H={R:["W",v=>v<25,"L",v=>v<50],W:["R",v=>v>=40,"L",v=>v<50],L:["W",v=>v<25,"R",v=>v>=85]}[m]||["W",v=>v<25,"L",v=>v<50],breathe=.7+.3*Math.sin(t*3);
  icon($("hm"),SEALS[H[0]]);icon($("hh"),SEALS[H[2]]);$("hm").style.opacity=set.hints&&H[1](set.mana)?breathe:0;$("hh").style.opacity=set.hints&&H[3](set.health)?breathe:0;
  const wanted=g.fight?1:.75;alpha+=Math.sign(wanted-alpha)*Math.min(Math.abs(wanted-alpha),dt*4);$("pb").style.opacity=alpha;
@@ -244,7 +250,7 @@ function timeline(){
  for(let i=g.log.length-1;i>=0;i--){const e=g.log[i];if(g.now-e.t>20)break;let j=isSeal(e.n)?0:names.indexOf(e.n);if(j<0)j=5;x.fillStyle=e.ok?col[j]:"#50575b";
   if(e.ok)x.fillRect(X(e.t),lane*j+3,Math.max(3,Math.min(g.now-e.t,e.n==="Judgement"?.3:1.5)/20*(w-L)),lane-7);else x.fillRect(X(e.t),lane*j+lane/2-2,1.5,5)}
  x.fillStyle="#b0524a";for(const[a,b]of g.lostLog)if(b>g.now-20){const s=Math.max(L,X(a));x.fillRect(s,h-9,Math.max(1,X(b)-s),5)}}
-function stats(){const f=g.fought;$("stats").innerHTML=f?`<span>Fight <b>${f.toFixed(0)} s</b></span><span>Time lost <b>${(100*g.lost/f).toFixed(0)}%</b></span>`+["Seal","Holy Strike","Judgement","Holy Shield","Consecration"].map(n=>`<span>${n} <b>${g.count(n)}</b></span>`).join(""):"<span>Start a fight to see how well the time is used.</span>"}
+function stats(){const f=g.fought;$("stats").innerHTML=f?`<span>Fight <b>${f.toFixed(0)} s</b></span><span>Time lost <b>${(100*g.lost/f).toFixed(0)}%</b></span>`+["Seal","Holy Strike","Judgement","Holy Shield","Consecration"].map(n=>`<span>${n} <b>${g.count(n)}</b></span>`).join("")+(set.frame==="next"&&g.guessed?`<span>Frame right <b>${(100*g.right/g.guessed).toFixed(0)}%</b></span>`:""):"<span>Start a fight to see how well the time is used.</span>"}
 drawKeys();stats();setInterval(stats,400);
 let then=performance.now();
 function frame(at){let dt=Math.min(.25,Math.max(0,(at-then)/1000));then=at;
