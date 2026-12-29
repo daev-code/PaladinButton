@@ -59,7 +59,7 @@ canvas{width:100%;height:150px;display:block}
   <div id="pb"><i id="glow"></i><i id="rim"></i><i id="edge"></i><div id="big" class="icon fill"></div><i id="sweep" class="fill"></i><div id="alarm"><span>SEAL</span></div><i id="flash" class="white"></i><span id="key" class="num"></span><span id="ot" class="num"></span>
    <div id="track"><i id="left"></i></div><div id="row"></div><div id="hm" class="hint icon"></div><div id="hh" class="hint icon"></div></div>
   <div id="last">Press your attack key</div></section>
- <section><h2>Last 20 seconds</h2><canvas id="time"></canvas><div id="stats"></div><p class="note">Blocks are casts, small ticks are tries that weren't ready. The red line at the bottom marks time when a spell was ready but nothing was cast.</p></section>
+ <section><h2>Last 20 seconds</h2><canvas id="time"></canvas><div id="stats"></div><p class="note">Blocks are casts, and the thin line under Seal shows when a seal was up. Small ticks are tries that weren't ready. The red line at the bottom marks time when a spell was ready but nothing was cast.</p></section>
  <section><h2>Keys</h2><div id="keys"></div><p class="note">Press them on your keyboard. Click one to change it.</p></section>
 </div>
 <div class="col">
@@ -142,9 +142,9 @@ function makeGame(set){
   if(g.used||g.mode!==mode){g.fresh(mode);g.used=true}else g.lead=set.keyLead;
   g.cast(n)};
  g.fresh=mode=>{g.mode=mode;g.pos=0;g.step=0;g.used=false;g.lead=set.keyLead;g.jtries=0};
- g.start=()=>{g.fight=true;g.lead=set.lead;g.from=g.now;g.lost=0;g.fought=0;g.right=g.guessed=0;g.trim=[];g.log=[];g.lostLog=[]};
+ g.start=()=>{g.fight=true;g.lead=set.lead;g.from=g.now;g.lost=0;g.fought=0;g.sealed=0;g.sealLog=[];g.right=g.guessed=0;g.trim=[];g.log=[];g.lostLog=[]};
  g.stop=()=>{g.fight=false;g.pos=0;g.used=false;g.shown=g.up()?g.seal:false;g.shownEnd=g.sealEnd};
- g.lostLog=[];
+ g.lostLog=[];g.sealLog=[];g.sealed=0;
  g.tick=dt=>{
   g.now+=dt;
   if(g.shown&&g.now>=g.shownEnd)g.shown=false;
@@ -154,6 +154,7 @@ function makeGame(set){
   if(g.failing>=2)g.shown=false;
   g.gone=g.fight&&!g.shown&&!isSeal(due)?g.gone+dt:0;g.alarm=g.gone>=.4;g.frame=g.predict();
   if(g.fight){g.fought+=dt;
+   if(g.up()){g.sealed+=dt;const e=g.sealLog.at(-1);if(e&&e[2]===g.seal&&g.now-dt-e[1]<.005)e[1]=g.now;else g.sealLog.push([g.now-dt,g.now,g.seal])}
    const want=[due,"Holy Strike",...(g.offtank?[]:["Holy Shield"]),...(g.consecrate?["Consecration"]:[])];
    if(want.some(g.possible)){g.lost+=dt;const e=g.lostLog.at(-1);if(e&&g.now-dt-e[1]<.03)e[1]=g.now;else g.lostLog.push([g.now-dt,g.now])}}
   if(g.log.length>4000)g.trim=(g.trim||[]).concat(g.log.splice(0,2000).filter(e=>e.ok))};
@@ -248,9 +249,10 @@ function timeline(){
  const names=["Seal","Holy Strike","Judgement","Holy Shield","Consecration","Other"],col=["#dbad57","#e6d9a0","#c98a4a","#7fa9c2","#c4703c","#8f9590"];
  x.font='12px "Segoe UI",sans-serif';x.textBaseline="middle";names.forEach((n,i)=>{x.fillStyle="#969a96";x.fillText(n,0,lane*(i+.5));x.fillStyle="#2a2f32";x.fillRect(L,lane*(i+1)-1,w-L,1)});
  for(let i=g.log.length-1;i>=0;i--){const e=g.log[i];if(g.now-e.t>20)break;let j=isSeal(e.n)?0:names.indexOf(e.n);if(j<0)j=5;x.fillStyle=e.ok?col[j]:"#50575b";
-  if(e.ok)x.fillRect(X(e.t),lane*j+3,Math.max(3,Math.min(g.now-e.t,e.n==="Judgement"?.3:1.5)/20*(w-L)),lane-7);else x.fillRect(X(e.t),lane*j+lane/2-2,1.5,5)}
+  if(e.ok)x.fillRect(X(e.t),lane*j+2,Math.max(3,Math.min(g.now-e.t,e.n==="Judgement"?.3:1.5)/20*(w-L)),lane-7);else x.fillRect(X(e.t),lane*j+lane/2-2,1.5,5)}
+ for(const[a,b,n]of g.sealLog)if(b>g.now-20){const s=Math.max(L,X(a));x.fillStyle=`rgb(${RGB[modeOf[n]]})`;x.fillRect(s,lane-4,Math.max(1,X(b)-s),3)}
  x.fillStyle="#b0524a";for(const[a,b]of g.lostLog)if(b>g.now-20){const s=Math.max(L,X(a));x.fillRect(s,h-9,Math.max(1,X(b)-s),5)}}
-function stats(){const f=g.fought;$("stats").innerHTML=f?`<span>Fight <b>${f.toFixed(0)} s</b></span><span>Time lost <b>${(100*g.lost/f).toFixed(0)}%</b></span>`+["Seal","Holy Strike","Judgement","Holy Shield","Consecration"].map(n=>`<span>${n} <b>${g.count(n)}</b></span>`).join("")+(set.frame==="next"&&g.guessed?`<span>Frame right <b>${(100*g.right/g.guessed).toFixed(0)}%</b></span>`:""):"<span>Start a fight to see how well the time is used.</span>"}
+function stats(){const f=g.fought;$("stats").innerHTML=f?`<span>Fight <b>${f.toFixed(0)} s</b></span><span>Time lost <b>${(100*g.lost/f).toFixed(0)}%</b></span><span>Seal up <b>${(100*g.sealed/f).toFixed(0)}%</b></span>`+["Seal","Holy Strike","Judgement","Holy Shield","Consecration"].map(n=>`<span>${n==="Seal"?"Seals cast":n} <b>${g.count(n)}</b></span>`).join("")+(set.frame==="next"&&g.guessed?`<span>Frame right <b>${(100*g.right/g.guessed).toFixed(0)}%</b></span>`:""):"<span>Start a fight to see how well the time is used.</span>"}
 drawKeys();stats();setInterval(stats,400);
 let then=performance.now();
 function frame(at){let dt=Math.min(.25,Math.max(0,(at-then)/1000));then=at;
