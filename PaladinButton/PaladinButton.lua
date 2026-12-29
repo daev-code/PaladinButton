@@ -36,8 +36,11 @@ local consecrate, role = secureButton("PaladinButtonConsecrate"), secureButton("
 -- With the other seals J is the seal and three Holy Strikes, so it holds H already.
 main:SetAttribute("mode", "R")
 main:SetAttribute("variant", 1)
--- "lead": this many presses try only the seal, so it comes first in a fight and after a switch.
-local LEAD = 8
+-- The attack key counts twice, when it goes down and when it comes up, so a ready spell waits half as
+-- long for its turn. "useOnKeyDown" tells the game which of the two to act on: the code below sets it each time.
+main:RegisterForClicks("AnyDown", "AnyUp")
+-- "lead": this many tries go to the seal alone, so it comes first in a fight and after a switch.
+local LEAD = 16
 main:SetAttribute("lead", LEAD)
 -- The oftener a spell is in the list, the likelier it gets the next global cooldown: Holy Strike first
 -- (it gives mana back), then the seal, then Holy Shield and Consecration.
@@ -51,6 +54,7 @@ main:SetAttribute("head", "/targetenemy [noharm][dead]\n/startattack [harm,nodea
 -- its text, so another number starts at the seal again. Restricted code may not contain braces.
 SecureHandlerWrapScript(main, "OnClick", main, [[
 	if button == "RightButton" or self:GetAttribute("setup") then return false end
+	self:SetAttribute("useOnKeyDown", down and true or false)
 	local mode = self:GetAttribute("mode")
 	local list = self:GetAttribute((self:GetAttribute("consecrate") and "with-" or "order-") .. mode)
 	if self:GetAttribute("offtank") then list = gsub(list, "S", "") end
@@ -93,7 +97,7 @@ SecureHandlerWrapScript(seal, "OnClick", main, [[
 	end
 	owner:SetAttribute("mode", mode)
 	owner:SetAttribute("step", 0)
-	owner:SetAttribute("lead", 10)
+	owner:SetAttribute("lead", 20)
 	if button ~= "Judge" then
 		self:SetAttribute("macrotext", fresh and gsub(line, "#", tostring(9000 + owner:GetAttribute("variant"))) or owner:GetAttribute("plain-" .. mode))
 	end
@@ -611,7 +615,7 @@ end
 local window, listening
 local rows = {}
 
-local HELP = "Keep pressing the attack key. Each press tries one spell: seal or Judgement, Holy Strike, Holy Shield, and Consecration if it's on.\n\n"
+local HELP = "Keep pressing the attack key. Each press tries two spells, one when the key goes down and one when it comes up: seal or Judgement, Holy Strike, Holy Shield, and Consecration if it's on.\n\n"
 	.. "Your own seal keys work as before, and the attack key then keeps that seal up. It only judges Righteousness by itself. Judge the others with your Judgement key; the attack key puts the seal up again. In a fight this needs the keys, not a click on the bar.\n\n"
 	.. "The big icon is your seal, and the bar under it is the time left. A grey icon with a dull red edge means no seal is up: press its key again. OT means Holy Shield is off.\n\n"
 	.. "The first small icon is the seal: bright when it's due, dark while it's up. A bright frame means the next press casts that spell. No frame means it isn't ready yet: keep pressing. The dark sweep is the global cooldown.\n\n"
@@ -794,9 +798,9 @@ end
 SLASH_PALADINBUTTON1 = "/paladinbutton"
 SlashCmdList.PALADINBUTTON = toggle
 
-main:HookScript("OnClick", function(_, click)
+main:HookScript("OnClick", function(_, click, down)
 	if click == "RightButton" or main:GetAttribute("setup") then return end
-	press = 1
+	if down then press = 1 end
 	hushErrors()
 end)
 main:HookScript("OnMouseUp", function(_, click) if click == "RightButton" then toggle() end end)
