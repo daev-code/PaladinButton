@@ -169,6 +169,23 @@ for _,f in ipairs(frames) do if f.t and f.s.OnClick and (f.t:find("^Hide") ) the
 ok(muted[569772],"muted"); for _,want in ipairs{"Hide cast errors","Show cast errors"} do for _,f in ipairs(frames) do if f.t=="Show cast errors" or f.t=="Hide cast errors" then f.s.OnClick(f); ok(f.t==want and (muted[569772]==true)==(want=="Show cast errors"),"sound "..want) end end end; wait(3); ok(M.a==1 and M.mouse,"shown"); for _,want in ipairs{1.25,.85,1} do for _,f in ipairs(frames) do if f.t and f.s.OnClick and tostring(f.t):find("^Size") then f.s.OnClick(f) end end; ok(M.scale==want,"size "..want) end
 begin(); ok(not win.shown and not M.at.setup,"closes when a fight starts"); SlashCmdList.PALADINBUTTON(); ok(not win.shown and said[#said]:find("combat"),"stays shut"); fire("SPELLS_CHANGED"); finish(); ok(InCombatLockdown()==false,"")
 return "window and hints: "..checks.." checks" '''))
+L=run()
+print(L.execute(r'''
+fire("ADDON_LOADED","PaladinButton"); fire("PLAYER_ENTERING_WORLD"); local V=PALADINBUTTON_TEST; local function on() return V.alarm.a==1 end
+local function watch(sec) local n=0; local stop=now+sec; while now<stop do spam(.19); if on() then n=n+1 end end return n end
+-- a normal fight never warns, with either kind of seal, also with your own Judgement key
+begin(); ok(not on(),"quiet at the start"); ok(watch(120)==0,"no false warning"); key("3"); ok(watch(90)==0,"nor with wisdom"); wait(10); key("Q"); ok(watch(10)==0,"nor after judging it"); key("2"); ok(watch(40)==0,"nor back")
+local function untilUp() for _=1,200 do if sealUp and now<sealEnd and V.next then return end spam(.19) end error("no seal") end
+-- dispelled: about two seconds after Judgement is ready
+untilUp(); sealUp=nil; local ready=math.max(now,cd.judgement); watch(ready-now+1.5); ok(not on(),"not too soon"); watch(1.8); ok(on(),"dispelled"); ok(watch(20)>90 and not sealUp,"stays while it's gone")
+key("2"); watch(1.8); ok(not on() and (sealUp or judged),"gone with the seal key"); ok(watch(40)==0 and count("judgement")>1,"and all is well")
+-- ran out without a press
+untilUp(); wait(31); wait(.5); ok(on(),"ran out"); key("2"); wait(.1); ok(not on(),"put up")
+-- out of range: no warning while the seal has time left
+untilUp(); enemy=false; ok(watch(15)==0,"out of range"); enemy=true; watch(5)
+-- never outside a fight
+untilUp(); wait(31); wait(.5); ok(on(),"ran out again"); finish(); wait(.1); ok(not on(),"fight over"); wait(5); begin(); ok(watch(30)==0,"next fight")
+return "lost seal warning: ok"'''))
 L=run(unknown="holy shield",options='{place={"TOP","TOP",3,4},hidden=true,offtank=true,consecrate=true,mode="W",log={1}}')
 print(L.execute(r'''fire("ADDON_LOADED","PaladinButton"); fire("PLAYER_ENTERING_WORLD"); ok(PaladinButtonMain.p[1]=="TOP" and (wait(1) or PaladinButtonMain.a==0) and PaladinButtonMain.at.offtank and PALADINBUTTON_TEST.role.t=="OT" and PaladinButtonRole.mouse==false and PaladinButtonMain.at.consecrate and PaladinButtonMain.at.mode=="W" and not PaladinButtonOptions.log,"saved"); begin(); spam(60); ok(count("holy strike")>=9 and count("consecration")>=5 and sealUp=="seal of wisdom","without Holy Shield"); return "saved settings, no Holy Shield: ok"'''))
 L=run(cls="ROGUE"); print(L.execute('return PaladinButtonMain==nil and "other classes: nothing happens" or error("made")'))

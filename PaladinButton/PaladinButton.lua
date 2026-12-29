@@ -267,6 +267,14 @@ local keyText = over:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
 keyText:SetPoint("TOPRIGHT", -1, -2)
 local roleText = over:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
 roleText:SetPoint("BOTTOMLEFT", 2, 2)
+-- the warning that the seal is gone and the attack key won't put it up
+local alarm = CreateFrame("Frame", nil, over)
+alarm:SetAllPoints()
+alarm:SetAlpha(0)
+rectangle(alarm, 0, alarm, 0, .50, .10, .08, .72)
+local alarmText = alarm:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+alarmText:SetPoint("CENTER")
+alarmText:SetText("SEAL")
 
 -- The bright frame around what the next press casts. Each icon has its own, so it glides from one to the next.
 local function markerOn(parent, around, out)
@@ -536,12 +544,35 @@ local function isReady(name)
 	return not (info and info.isActive) and C_Spell.IsSpellUsable(name) ~= false
 end
 
+-- A seal that's gone without being judged: the attack key's sequence waits for Judgement (or Holy Strike)
+-- and doesn't cast the seal. The addon can see that but not change it in combat, so it warns.
+local JUDGE_TIME, GONE_TIME = 2, .4
+local lastPress, failing, gone = 0, 0, 0
+local function judgementFails(now)
+	if now - lastPress > .6 then return false end
+	local info = C_Spell.GetSpellCooldown("Judgement")
+	if not info or info.isActive then return false end
+	local _, noMana = C_Spell.IsSpellUsable("Judgement")
+	local near = C_Spell.IsSpellInRange("Judgement", "target")
+	if secret(noMana) or secret(near) then return false end
+	return not noMana and (near == true or near == 1)
+end
+local function sealLost(now, elapsed, fighting, due)
+	-- ready, in range and pressed all the time, but it doesn't go off: the seal must be gone
+	failing = fighting and active ~= false and due == "Judgement" and judgementFails(now) and failing + elapsed or 0
+	if failing >= JUDGE_TIME then active = false end
+	gone = fighting and active == false and due and due ~= "seal" and gone + elapsed or 0
+	return gone >= GONE_TIME
+end
+
 local press, alpha = 0, 1
 local function animate(_, elapsed)
 	local now = GetTime()
 	local fighting = InCombatLockdown()
 	if quietUntil and now >= quietUntil then allowErrors() end
 	if active and now >= active.ends then active = false end
+	local due = inSequence()
+	alarm:SetAlpha(sealLost(now, elapsed, fighting, due) and 1 or 0)
 
 	local color, left = NEUTRAL, 0
 	if active then
@@ -569,7 +600,7 @@ local function animate(_, elapsed)
 		flashes[texture] = strong > 0 and strong or nil
 	end
 	local coming = nextSpell()
-	byName.seal.icon:SetAlpha(inSequence() == "seal" and 1 or .3) -- bright while the seal is due
+	byName.seal.icon:SetAlpha(due == "seal" and 1 or .3) -- bright while the seal is due
 	local aim = coming and (isReady(coming == "seal" and SEALS[main:GetAttribute("mode")] or coming) and 1 or 0) -- only what will really be cast
 	for name, marker in pairs(markers) do
 		local shown = marker.strength or 0
@@ -617,7 +648,7 @@ local rows = {}
 
 local HELP = "Keep pressing the attack key. Each press tries two spells, one when the key goes down and one when it comes up: seal or Judgement, Holy Strike, Holy Shield, and Consecration if it's on.\n\n"
 	.. "Your own seal keys work as before, and the attack key then keeps that seal up. It only judges Righteousness by itself. Judge the others with your Judgement key; the attack key puts the seal up again. In a fight this needs the keys, not a click on the bar.\n\n"
-	.. "The big icon is your seal, and the bar under it is the time left. A grey icon with a dull red edge means no seal is up: press its key again. OT means Holy Shield is off.\n\n"
+	.. "The big icon is your seal, and the bar under it is the time left. A grey icon with a dull red edge means no seal is up. If it turns red and says SEAL, the attack key won't put the seal up by itself: press your seal key once. OT means Holy Shield is off.\n\n"
 	.. "The first small icon is the seal: bright when it's due, dark while it's up. A bright frame means the next press casts that spell. No frame means it isn't ready yet: keep pressing. The dark sweep is the global cooldown.\n\n"
 	.. "A small icon on the left suggests another seal because of your mana (Wisdom under 25%, back at 40%), one on the right because of your health (Light under 50%, back at 85%).\n\n"
 	.. "Consecration breaks crowd control. Its icon is lit while it's on, and it stays on until you turn it off.\n\n"
@@ -801,6 +832,7 @@ SlashCmdList.PALADINBUTTON = toggle
 main:HookScript("OnClick", function(_, click, down)
 	if click == "RightButton" or main:GetAttribute("setup") then return end
 	if down then press = 1 end
+	lastPress = GetTime()
 	hushErrors()
 end)
 main:HookScript("OnMouseUp", function(_, click) if click == "RightButton" then toggle() end end)
@@ -889,5 +921,5 @@ end)
 -- Used by the offline test only.
 if PALADINBUTTON_TEST then
 	PALADINBUTTON_TEST = { cells = byName, edge = edge, fill = fill, glow = glow, current = current, mana = manaHint, health = healthHint, track = track, row = row, role = roleText, next = nextSpell, markers = markers, sweep = sweep, ready = isReady,
-		seal = function() return active end }
+		alarm = alarm, seal = function() return active end }
 end
