@@ -316,6 +316,9 @@ for i, name in ipairs({ "Holy Strike", "Holy Shield", "Judgement", "Consecration
 	top:SetAllPoints()
 	top:SetFrameLevel(cell.cooldown:GetFrameLevel() + 2)
 	cell.flash = flashOn(top, top)
+	cell.off = cell:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+	cell.off:SetPoint("TOP", cell, "BOTTOM", 0, -3)
+	cell.off:SetTextColor(.80, .38, .33)
 	markers[name] = markerOn(cell, cell, 2)
 	cells[i], byName[name] = cell, cell
 end
@@ -422,16 +425,23 @@ local function updateCooldowns()
 	end
 end
 
+-- Switched off: grey, dark, with a dull red edge and OFF under it.
+local function showSwitch(cell, on)
+	cell.icon:SetDesaturated(not on)
+	cell.icon:SetAlpha(on and 1 or .3)
+	cell.off:SetText(on and "" or "OFF")
+	if on then cell.back:SetColorTexture(0, 0, 0, .85) else cell.back:SetColorTexture(MISSING[1], MISSING[2], MISSING[3], 1) end
+end
 local function updateRow()
 	local mode = main:GetAttribute("mode")
 	row:SetShown(not options.noRow)
 	local offtank = main:GetAttribute("offtank")
-	byName["Holy Shield"].icon:SetAlpha(offtank and .3 or 1)
+	showSwitch(byName["Holy Shield"], not offtank)
 	roleText:SetText(offtank and "OT" or "")
 	byName["Judgement"].icon:SetAlpha(mode == "R" and 1 or .3)
 	local burning = main:GetAttribute("consecrate")
-	byName["Consecration"].icon:SetAlpha(burning and 1 or .3)
-	if burning then byName["Consecration"].back:SetColorTexture(.85, .5, .2, 1) else byName["Consecration"].back:SetColorTexture(0, 0, 0, .85) end
+	showSwitch(byName["Consecration"], burning)
+	if burning then byName["Consecration"].back:SetColorTexture(.85, .5, .2, 1) end
 end
 
 local function updateIcons()
