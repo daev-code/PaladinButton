@@ -1,5 +1,5 @@
 """Plays fights with the real addon and the client's own cast sequence code in a small simulated game.
-Usage: python -I tests/test_button.py PaladinButton <Blizzard UI source>/Interface/AddOns"""
+Usage: python -I tests/test_button.py . <Blizzard UI source>/Interface/AddOns"""
 import sys,re,pathlib,xml.etree.ElementTree as ET
 import lupa.lua51 as lupa
 addon,src=map(pathlib.Path,sys.argv[1:3])

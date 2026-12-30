@@ -66,7 +66,12 @@ Settings are saved per character. On other classes the addon does nothing.
 
 ## Install
 
-Download the repo and copy the `PaladinButton` folder inside it to `Interface\AddOns`.
+Add `https://github.com/daev-code/PaladinButton` to your launcher, or `git clone` it into
+`Interface\AddOns`. Leave the `.git` folder in place: launchers that install from git need it to
+pull updates.
+
+You can also copy the folder to `Interface\AddOns\PaladinButton` yourself, but then you'll need
+to update it yourself too.
 
 How it works inside is in [AGENTS.md](AGENTS.md), and how to help is in
 [CONTRIBUTING.md](CONTRIBUTING.md).

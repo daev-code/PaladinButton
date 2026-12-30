@@ -29,7 +29,7 @@ don't work.
 sequence code. It needs Python with `lupa`, and a copy of the interface code the client ships
 with (`Interface/AddOns`). That code belongs to Blizzard, so it isn't in this repo.
 
-    python -I tests/test_button.py PaladinButton <interface code>/Interface/AddOns
+    python -I tests/test_button.py . <interface code>/Interface/AddOns
 
 The simulation can't show what the game allows in combat, so also try your change in a real
 fight (`/reload` first, or a full relog if you changed saved settings or the `.toc`). Say in the

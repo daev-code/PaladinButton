@@ -5,8 +5,8 @@ button, settings) is in `README.md`; this file covers internals and how to work 
 
 Files:
 
-- `PaladinButton/`: the addon (`PaladinButton.lua`, `PaladinButton.toc`, `Bindings.xml`, which the
-  game loads itself and isn't in the `.toc`, and `glow.tga`)
+- `PaladinButton.lua`, `PaladinButton.toc`, `glow.tga` and `Bindings.xml` (loaded by the game itself,
+  not listed in the `.toc`): the addon
 - `tests/test_button.py`: simulated fights
 - `mockup/index.html`: the rules and the look in a browser, with its own copy of the rules
 - `TODO.md`: open checks and ideas, and what turned out not to be possible
@@ -79,8 +79,8 @@ means the default.
 
 ## Working copy vs repo
 
-Edit the files in this repo, not the game's copy. To test, copy the `PaladinButton` folder's
-changed files into the game's `Interface\AddOns\PaladinButton` folder and `/reload` in game. Before
+Edit the files in this repo, not the game's copy. To test, copy the changed
+files into the game's `Interface\AddOns\PaladinButton` folder and `/reload` in game. Before
 copying, check that the game's copy still matches the last commit (for example by comparing
 hashes), so you don't overwrite changes made there; if it doesn't, ask first.
 
