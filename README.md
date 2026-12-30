@@ -3,6 +3,7 @@
 One attack key for paladin tanks. Keep pressing it: it puts your seal up and casts Holy
 Strike, Judgement, Holy Shield and, if you want, Consecration. For the WoW Forever client
 (Interface 16001) with classes where paladins have Holy Strike and Judgement uses up the seal.
+Not tested on Blizzard's servers.
 
 ## Getting started
 
